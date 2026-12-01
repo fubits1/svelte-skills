@@ -67,6 +67,7 @@ For Svelte work, install the `svelte-5` plugin from this marketplace after this 
 | `playwright` | Playwright MCP usage (screenshots, measurements) |
 | `web-design-guidelines` | Routes UI, a11y, performance and design work to maintained guideline sources; UI copy rules |
 | `migration` | Framework-agnostic migration phases and baseline capture |
+| `visual-regression-migration` | Prove a CSS, component or dependency change keeps the UI's appearance: record fixtures, capture both trees, score every pair |
 
 ## Template Scripts
 

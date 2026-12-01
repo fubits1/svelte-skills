@@ -1,0 +1,88 @@
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+import { reviewCategories } from "./acceptance.mjs";
+
+import { reviewPassed } from "./review-result.mjs";
+
+export function acceptedFile() {
+  return process.env.VRT_ACCEPTED || resolve("review", "accepted.json");
+}
+
+export function acceptedPairs(report) {
+  const file = acceptedFile();
+  if (!process.env.VRT_ACCEPTED && !existsSync(file))
+    return report.accepted ?? {};
+  return JSON.parse(readFileSync(file, "utf8"));
+}
+
+export function componentCoverage(
+  report,
+  categories = reviewCategories(report.pairs, acceptedPairs(report)),
+) {
+  const { pairs, witnesses, attributions = {} } = report;
+  const byKey = new Map(pairs.map((pair) => [pair.key, pair]));
+  return Object.entries(witnesses).map(([component, scopes]) => {
+    const keys = [...new Set([...scopes, ...(attributions[component] ?? [])])];
+    const rows = keys.map((key) => byKey.get(key));
+    const blank = rows.some(
+      (pair) => pair?.blank === true || pair?.captureStatus === "blank",
+    );
+    const unchecked = rows.some((pair) => typeof pair?.blank !== "boolean");
+    const evidence =
+      blank || unchecked
+        ? undefined
+        : rows.find(
+            (pair) =>
+              categories[pair.key] !== "acceptance stale" &&
+              pair.blank === false &&
+              (pair.captureStatus ?? "captured") === "captured",
+          )?.key;
+    const reason = evidence
+      ? undefined
+      : !keys.length
+        ? "no scheduled pair"
+        : rows.some((pair) => categories[pair?.key] === "acceptance stale")
+          ? "acceptance stale"
+          : blank
+            ? "blank"
+            : unchecked
+              ? "unchecked"
+              : "capture failed on one side";
+    return { component, evidence, reason, keys };
+  });
+}
+
+export function counts(report, accepted = acceptedPairs(report)) {
+  assert.equal(report.proofVersion, 3, "Score report lacks proven-pair checks");
+  const { pairs, witnesses } = report;
+  assert(
+    pairs.length && Object.keys(witnesses).length,
+    "Missing schedule or inventory",
+  );
+  const categories = reviewCategories(pairs, accepted);
+  const proven = new Set(
+    pairs
+      .filter((pair) => reviewPassed(pair, categories[pair.key]))
+      .map((pair) => pair.key),
+  );
+  const components = Object.values(witnesses);
+  const scopeCovered = components.filter((keys) =>
+    keys.some((key) => proven.has(key)),
+  ).length;
+  const covered = componentCoverage(report, categories).filter(
+    (row) => row.evidence,
+  ).length;
+  return {
+    categories,
+    passed: proven.size,
+    total: pairs.length,
+    covered,
+    scopeCovered,
+    uiFail: pairs.length - proven.size + components.length - covered,
+    targets: components.length,
+    blank: pairs.filter((pair) => pair.blank === true).length,
+    unchecked: pairs.filter((pair) => typeof pair.blank !== "boolean").length,
+  };
+}

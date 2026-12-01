@@ -1,0 +1,342 @@
+{
+  const { default: assert } = await import("node:assert/strict");
+  const { default: childProcess } = await import("node:child_process");
+  const { default: fs } = await import("node:fs");
+  const { syncBuiltinESMExports } = await import("node:module");
+  const { default: path } = await import("node:path");
+  const { default: test } = await import("node:test");
+  const { digest } = await import("./fixtures.mjs");
+  const { identifyTree } = await import("./tree-identity.mjs");
+
+  function baseWithChange(t, file, baseBytes = Buffer.from([0, 255, 10])) {
+    const project = process.cwd();
+    const base = path.join(project, "virtual-base");
+    const manifest = path.join(project, "virtual-overrides.json");
+    const bytes = Buffer.from([0, 255, 10]);
+    const entry = {
+      path: file,
+      source: "candidate-worktree",
+      modified: true,
+      sha256: digest(bytes),
+    };
+    const entries = [entry];
+    const files = new Map([
+      [path.join(base, file), baseBytes],
+      [path.join(project, file), bytes],
+    ]);
+    t.mock.property(process, "env", {
+      ...process.env,
+      VRT_PROJECT: project,
+      VRT_INPUTS: JSON.stringify([file]),
+      VRT_BASE_OVERRIDES: manifest,
+    });
+    t.mock.method(fs, "realpathSync", (name) => name);
+    t.mock.method(fs, "existsSync", (name) => name === path.join(base, ".git"));
+    t.mock.method(fs, "lstatSync", (name) => ({
+      isFile: () => files.has(name),
+    }));
+    t.mock.method(fs, "readFileSync", (name) =>
+      name === manifest ? JSON.stringify(entries) : files.get(name),
+    );
+    t.mock.method(childProcess, "execFileSync", (command, args) => {
+      assert.equal(command, "git");
+      const [, , operation, ...flags] = args;
+      switch (operation) {
+        case "rev-parse":
+          return Buffer.from(
+            flags.includes("--show-toplevel")
+              ? base
+              : flags
+                  .at(-1)
+                  .replace("^{commit}", "")
+                  .replace("HEAD", "revision"),
+          );
+        case "cat-file":
+          assert.deepEqual(flags, ["blob", overrideCommit + ":" + file]);
+          return committedBytes;
+        case "hash-object":
+          return Buffer.from("working-diff");
+        case "diff":
+          return Buffer.from(
+            flags.includes("--name-only") &&
+              !files.get(path.join(base, file)).equals(revisionBytes)
+              ? file + "\0"
+              : "",
+          );
+        case "ls-files":
+          return Buffer.from(flags.includes("--others") ? "" : file + "\0");
+        default:
+          assert.fail("Unexpected git operation " + operation);
+      }
+    });
+    syncBuiltinESMExports();
+    t.after(() => {
+      t.mock.restoreAll();
+      syncBuiltinESMExports();
+    });
+    return {
+      identify: () => identifyTree(base, "revision").baseOverrides,
+      files,
+      entry,
+      entries,
+      base,
+      project,
+    };
+  }
+
+  const revisionBytes = Buffer.from("original story");
+  const overrideCommit = "1".repeat(40);
+  const committedBytes = Buffer.from("committed override");
+
+  test("owner ruling supplies base story bytes alongside a candidate modification", (t) => {
+    const file = "src/Cards.stories.svelte";
+    const { identify, entries } = baseWithChange(t, file, committedBytes);
+    const ruling = {
+      path: file,
+      source: "owner-ruling",
+      sha256: digest(committedBytes),
+    };
+    entries.push(ruling);
+    assert.deepEqual(identify(), [ruling]);
+  });
+
+  for (const file of ["src/Cards.stories.svelte", "src/Card.svelte"]) {
+    test(
+      "base uses committed bytes for a paired candidate modification of " +
+        file,
+      (t) => {
+        const { identify, entries } = baseWithChange(t, file, committedBytes);
+        const commitEntry = {
+          path: file,
+          commit: overrideCommit,
+          sha256: digest(committedBytes),
+        };
+        entries.unshift(commitEntry);
+        assert.deepEqual(identify(), [commitEntry]);
+        entries.reverse();
+        assert.deepEqual(identify(), [commitEntry]);
+      },
+    );
+  }
+
+  test("base at BASE_REV accepts a candidate-only story modification", (t) => {
+    const { identify } = baseWithChange(
+      t,
+      "src/lib/stories/Example.stories.svelte",
+      revisionBytes,
+    );
+    assert.deepEqual(identify(), []);
+  });
+
+  for (const file of [
+    "src/Cards.stories.svelte",
+    "stories/root.ts",
+    "src/cards/stories/data.ts",
+    "src/storybook-helpers/frame.ts",
+  ]) {
+    test("base verifies copied story bytes for " + file, (t) => {
+      const { identify, files, entry, base, project } = baseWithChange(t, file);
+      assert.deepEqual(identify(), [entry]);
+      const changed = Buffer.from([0, 254, 10]);
+      files.set(path.join(project, file), changed);
+      assert.throws(identify, /Override source SHA-256 mismatch/);
+      files.set(path.join(base, file), changed);
+      assert.throws(identify, /Base override SHA-256 mismatch/);
+    });
+  }
+
+  for (const file of [
+    "src/Card.svelte",
+    "src/mystories/card.css",
+    "src/storybook-helpers-extra/config.ts",
+  ]) {
+    test("candidate override cannot authorize base drift for " + file, (t) => {
+      const { identify } = baseWithChange(t, file);
+      assert.throws(identify, /Base inputs differ from BASE_REV/);
+    });
+  }
+
+  test("base accepts the copied candidate SVG addition", (t) => {
+    const { identify, entry } = baseWithChange(
+      t,
+      "public/assets/icons/example.svg",
+    );
+    delete entry.modified;
+    assert.deepEqual(identify(), [entry]);
+  });
+
+  test("base rejects duplicate modified story overrides for a copied fixture", (t) => {
+    const file = "src/widgets/stories/card.fixture.ts";
+    const { identify, entry, entries } = baseWithChange(t, file);
+    entries.push({
+      path: file,
+      source: "candidate-worktree",
+      modified: true,
+      sha256: entry.sha256,
+    });
+    assert.throws(identify, /duplicate base override/);
+  });
+}
+
+{
+  const { default: assert } = await import("node:assert/strict");
+  const { execFileSync } = await import("node:child_process");
+  const { default: fs } = await import("node:fs");
+  const { syncBuiltinESMExports } = await import("node:module");
+  const { default: path } = await import("node:path");
+  const { default: test } = await import("node:test");
+  const { digest } = await import("./fixtures.mjs");
+  const { identifyTree } = await import("./tree-identity.mjs");
+
+  test("base worktree ruling pins served bytes and preserves commit provenance", (t) => {
+    const probe = fs.mkdtempSync(path.join(import.meta.dirname, "probe-"));
+    t.after(() => fs.rmSync(probe, { recursive: true }));
+    const tree = fs.realpathSync(probe);
+    const file = "package.json";
+    const git = (...args) =>
+      execFileSync("git", [
+        "-C",
+        tree,
+        "--no-optional-locks",
+        "-c",
+        "user.name=Test Author",
+        "-c",
+        "user.email=author@example.invalid",
+        "-c",
+        "commit.gpgsign=false",
+        "-c",
+        "core.hooksPath=/dev/null",
+        ...args,
+      ]);
+    git("init", "--quiet");
+    for (const version of ["1.0.0", "1.0.1"]) {
+      fs.writeFileSync(
+        path.join(tree, file),
+        JSON.stringify({ name: "example", version }) + "\n",
+      );
+      git("add", file);
+      git("commit", "--quiet", "--no-verify", "-m", "version " + version);
+    }
+    const revision = git("rev-parse", "HEAD").toString().trim();
+    const lastChange = git(
+      "log",
+      "-1",
+      "--format=%H",
+      "--diff-filter=M",
+      "--",
+      file,
+    )
+      .toString()
+      .trim();
+    const commit = git("rev-parse", lastChange + "^")
+      .toString()
+      .trim();
+    const historical = {
+      path: file,
+      commit,
+      sha256: digest(git("show", commit + ":" + file)),
+    };
+    const ruling = {
+      path: file,
+      source: "owner-ruling",
+      sha256: digest(fs.readFileSync(path.join(tree, file))),
+    };
+    const manifest = path.join(tree, "virtual-base-overrides.json");
+    const read = fs.readFileSync;
+    let entries;
+    t.mock.method(fs, "readFileSync", (name, ...args) =>
+      name === manifest ? JSON.stringify(entries) : read(name, ...args),
+    );
+    syncBuiltinESMExports();
+    t.after(() => {
+      t.mock.restoreAll();
+      syncBuiltinESMExports();
+    });
+    t.mock.property(process, "env", {
+      ...process.env,
+      VRT_PROJECT: path.dirname(tree),
+      VRT_INPUTS: JSON.stringify([file]),
+      VRT_BASE_OVERRIDES: manifest,
+    });
+    const identify = (...overrides) => {
+      entries = overrides;
+      return identifyTree(tree, revision).baseOverrides;
+    };
+    assert.deepEqual(identify(ruling), [ruling]);
+    assert.deepEqual(identify(historical, ruling), [historical, ruling]);
+    const invalid = "0".repeat(64);
+    assert.throws(
+      () => identify(historical, { ...ruling, sha256: invalid }),
+      /Base override SHA-256 mismatch/,
+    );
+    assert.throws(
+      () => identify({ ...historical, sha256: invalid }, ruling),
+      /Override source SHA-256 mismatch/,
+    );
+    assert.throws(() => identify(ruling, ruling), /duplicate base override/);
+    const current = {
+      path: file,
+      commit: revision,
+      sha256: digest(git("show", revision + ":" + file)),
+    };
+    if (current.sha256 === ruling.sha256)
+      assert.deepEqual(identify(current), [current]);
+    else
+      assert.throws(() => identify(current), /Base override SHA-256 mismatch/);
+  });
+}
+
+{
+  const { default: assert } = await import("node:assert/strict");
+  const { default: childProcess } = await import("node:child_process");
+  const { default: fs } = await import("node:fs");
+  const { syncBuiltinESMExports } = await import("node:module");
+  const { default: path } = await import("node:path");
+  const { default: test } = await import("node:test");
+  const { identifyTree } = await import("./tree-identity.mjs");
+
+  test("a stalled tree identity command times out and releases the capture process", (t) => {
+    const probe = fs.mkdtempSync(path.join(import.meta.dirname, "probe-"));
+    t.after(() => fs.rmSync(probe, { recursive: true }));
+    childProcess.execFileSync("git", ["-C", probe, "init", "--quiet"]);
+    const tree = fs.realpathSync(probe);
+    const previous = {
+      VRT_PROJECT: process.env.VRT_PROJECT,
+      VRT_INPUTS: process.env.VRT_INPUTS,
+    };
+    process.env.VRT_PROJECT = tree;
+    process.env.VRT_INPUTS = '["src"]';
+    const execute = childProcess.execFileSync;
+    const stub = t.mock.method(
+      childProcess,
+      "execFileSync",
+      (command, args, options) => {
+        assert.equal(command, "git");
+        // Shorten the production deadline. The child also exits independently if the deadline regresses.
+        return execute(
+          process.execPath,
+          ["-e", 'process.on("SIGTERM", () => {}); setTimeout(() => {}, 500)'],
+          {
+            ...options,
+            timeout:
+              options.timeout > 0 ? Math.min(100, options.timeout) : undefined,
+          },
+        );
+      },
+    );
+    syncBuiltinESMExports();
+    try {
+      assert.throws(() => identifyTree(tree, "", ""), {
+        code: "ETIMEDOUT",
+        signal: "SIGKILL",
+      });
+    } finally {
+      stub.mock.restore();
+      syncBuiltinESMExports();
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+}

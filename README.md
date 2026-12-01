@@ -27,7 +27,7 @@ For Svelte work, `frontend:code-style` also needs `svelte-5` (`svelte-5:code-sty
 
 | Plugin | Skills/Hooks | What it does |
 | --- | --- | --- |
-| [frontend](plugins/frontend/) | 13 skills | Validation, pixel-perfect, editing, comments, code style, testing, migration, JS/CSS config |
+| [frontend](plugins/frontend/) | 14 skills | Validation, pixel-perfect, editing, comments, code style, testing, migration, visual regression proof, JS/CSS config |
 | [svelte-5](plugins/svelte-5/) | 8 skills | Svelte code style, component docs, composition patterns, Storybook, Vitest config, Svelte testing, `msw` API mocking |
 | [svelte-5-migration](plugins/svelte-5-migration/) | 1 skill | Svelte 3/4 to 5 migration workflow |
 

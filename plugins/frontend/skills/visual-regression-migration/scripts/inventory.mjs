@@ -1,0 +1,318 @@
+import { protectCli, writeDiagnostic } from "./redaction.mjs";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import {
+  existsSync,
+  globSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+} from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { identifyTree } from "./tree-identity.mjs";
+
+const args = process.argv.slice(2);
+const validScope = /^[A-Za-z_][\w-]*$/;
+protectCli(import.meta.main);
+
+const whitespace = /\s/;
+const changeKind = /^[AMDT]$|^R\d+$/;
+const sharedInput =
+  /(?:\.(?:css|s[ac]ss|less|styl|pcss|postcss)|(?:^|\/)(?:package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|(?:svelte|vite|postcss|tailwind)\.config\.[^/]+))$/i;
+const comparePaths = (left, right) => left.localeCompare(right, "en");
+const json = (file) => JSON.parse(readFileSync(file, "utf8"));
+const save = (file, value) => writeDiagnostic(file, value, { flag: "wx" });
+const git = (tree, ...flags) =>
+  execFileSync("git", ["--no-optional-locks", "-C", tree, ...flags], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    maxBuffer: 128 * 1024 * 1024,
+  });
+
+function splitPaths(output) {
+  return output.split("\0").filter(Boolean);
+}
+
+async function createScopeMap(tree, configFile) {
+  process.chdir(tree);
+  const require = createRequire(path.resolve("package.json"));
+  const { compile, preprocess } = require("svelte/compiler");
+  const config = configFile
+    ? (await import(pathToFileURL(path.resolve(configFile)).href)).default
+    : {};
+  const files = existsSync(".git")
+    ? splitPaths(
+        git(
+          ".",
+          "ls-files",
+          "-z",
+          "--cached",
+          "--others",
+          "--exclude-standard",
+          "--",
+          "*.svelte",
+        ),
+      )
+    : globSync("**/*.svelte", {
+        exclude: [
+          "**/node_modules/**",
+          "**/.*",
+          "build/**",
+          "dist/**",
+          "coverage/**",
+        ],
+      });
+  const owners = Object.create(null);
+  for (const file of [...new Set(files)].sort(comparePaths)) {
+    if (!existsSync(file)) continue;
+
+    const filename = path.resolve(file);
+    const source = readFileSync(filename, "utf8");
+    const code = config.preprocess
+      ? (await preprocess(source, config.preprocess, { filename })).code
+      : source;
+    const options = { ...config.compilerOptions, filename, css: "external" };
+    const marker = "vrt-scope-probe";
+    assert(!code.includes(marker), "Scope probe already occurs in " + file);
+    const marked =
+      compile(code, { ...options, cssHash: () => marker }).css?.code ?? "";
+    const index = marked.indexOf(marker);
+    owners[file] = [];
+    if (index === -1) continue;
+
+    const actual = compile(code, options).css?.code ?? "";
+    assert.equal(
+      actual.slice(0, index),
+      marked.slice(0, index),
+      "Unstable compiler output for " + file,
+    );
+    const occurrences = marked.split(marker).length - 1;
+    const length =
+      marker.length + (actual.length - marked.length) / occurrences;
+    const token = actual.slice(index, index + length);
+    assert(
+      Number.isInteger(length) &&
+        validScope.test(token) &&
+        marked.replaceAll(marker, token) === actual,
+      "Supply a build-derived scope map for " + file,
+    );
+    owners[file] = [token];
+  }
+  return owners;
+}
+
+function ownersByToken(map) {
+  assert(
+    map && typeof map === "object" && !Array.isArray(map),
+    "Expected path-to-token map",
+  );
+  const owners = new Map();
+  for (const [file, tokens] of Object.entries(map)) {
+    assert(
+      Array.isArray(tokens) &&
+        tokens.every(
+          (token) =>
+            typeof token === "string" && token && !whitespace.test(token),
+        ),
+      file,
+    );
+    for (const token of new Set(tokens)) {
+      const files = owners.get(token) ?? [];
+      files.push(file);
+      owners.set(token, files);
+    }
+  }
+  return owners;
+}
+
+function uniqueScopes(map, owners, file, exists) {
+  if (!exists) return [];
+
+  assert(Object.hasOwn(map, file), "Missing component in scope map: " + file);
+  for (const token of map[file]) {
+    assert.equal(
+      owners.get(token).length,
+      1,
+      "Ambiguous scope " + token + ": " + owners.get(token).join(", "),
+    );
+  }
+  return map[file];
+}
+
+async function inventory(
+  base,
+  candidate,
+  baseMap,
+  candidateMap,
+  impacts,
+  exclusions,
+) {
+  const tree = realpathSync(candidate);
+  assert.equal(
+    realpathSync(git(tree, "rev-parse", "--show-toplevel").trim()),
+    tree,
+    "Use the candidate repository root",
+  );
+  const baseFiles = new Set(
+    splitPaths(git(tree, "ls-tree", "-r", "--name-only", "-z", base)),
+  );
+  const currentFiles = new Set(
+    splitPaths(
+      git(tree, "ls-files", "-z", "--cached", "--others", "--exclude-standard"),
+    ).filter((file) => existsSync(path.join(tree, file))),
+  );
+  const changes = splitPaths(
+    git(tree, "diff", "--name-status", "-z", "--find-renames", base, "--"),
+  );
+  const targets = new Set();
+  const original = new Map();
+  const changed = new Set();
+  for (let index = 0; index < changes.length;) {
+    const status = changes[index++];
+    const oldFile = changes[index++];
+    const file = status.startsWith("R") ? changes[index++] : oldFile;
+    assert(
+      changeKind.test(status),
+      "Resolve unsupported change " + status + " " + file,
+    );
+    original.set(file, oldFile);
+    changed.add(file);
+  }
+  for (const file of splitPaths(
+    git(tree, "ls-files", "-z", "--others", "--exclude-standard"),
+  ))
+    changed.add(file);
+
+  for (const file of changed) {
+    const oldFile = original.get(file) ?? file;
+    if (
+      sharedInput.test(file) ||
+      sharedInput.test(oldFile) ||
+      Object.hasOwn(impacts, file)
+    ) {
+      const consumers = impacts[file];
+      assert(
+        Array.isArray(consumers) &&
+          consumers.length > 0 &&
+          consumers.every((item) => typeof item === "string" && item),
+        "List affected components for changed input " + file,
+      );
+      for (const consumer of consumers) targets.add(consumer);
+    }
+    if (
+      file.endsWith(".svelte") ||
+      oldFile.endsWith(".svelte") ||
+      Object.hasOwn(baseMap, oldFile) ||
+      Object.hasOwn(candidateMap, file)
+    ) {
+      targets.add(file);
+    }
+  }
+  for (const input of Object.keys(impacts))
+    assert(changed.has(input), "Impact input absent from diff: " + input);
+  assert(
+    targets.size,
+    "Empty coverage inventory. Map the changed migration inputs to their visual consumers.",
+  );
+  assert(
+    exclusions && typeof exclusions === "object" && !Array.isArray(exclusions),
+    "Expected exclusion map",
+  );
+  for (const [file, reason] of Object.entries(exclusions))
+    assert(
+      targets.has(file) && typeof reason === "string" && reason.trim(),
+      "Invalid exclusion: " + file,
+    );
+  const baseOwners = ownersByToken(baseMap);
+  const candidateOwners = ownersByToken(candidateMap);
+  const inventory = [];
+  for (const file of [...targets].sort(comparePaths)) {
+    const oldFile = original.get(file) ?? file;
+    if (Object.hasOwn(exclusions, file)) {
+      inventory.push({
+        file,
+        exclusion: exclusions[file],
+        baseScopes: [],
+        candidateScopes: [],
+      });
+      continue;
+    }
+    const baseExists = baseFiles.has(oldFile);
+    const candidateExists = currentFiles.has(file);
+    assert(baseExists || candidateExists, "Unknown component " + file);
+    let candidateHasStyle;
+    if (candidateExists && file.endsWith(".svelte")) {
+      const { parse, preprocess } = createRequire(import.meta.url)(
+        "svelte/compiler",
+      );
+      const source = readFileSync(path.join(tree, file), "utf8");
+      const stripped = await preprocess(source, {
+        style: () => ({ code: "" }),
+      });
+      candidateHasStyle = Boolean(parse(stripped.code, { modern: true }).css);
+    }
+    inventory.push({
+      file,
+      baseExists,
+      candidateExists,
+      candidateHasStyle,
+      baseScopes: uniqueScopes(baseMap, baseOwners, oldFile, baseExists),
+      candidateScopes: uniqueScopes(
+        candidateMap,
+        candidateOwners,
+        file,
+        candidateExists,
+      ),
+    });
+  }
+  return inventory;
+}
+
+if (args[0] === "--scopes") {
+  assert(
+    args.length === 3 || args.length === 4,
+    "Usage: inventory.mjs --scopes TREE OUT.json [SVELTE_CONFIG]",
+  );
+  const output = path.resolve(args[2]);
+  save(output, await createScopeMap(args[1], args[3]));
+} else {
+  assert(
+    args.length >= 5 && args.length <= 7,
+    "Usage: inventory.mjs BASE_REV CANDIDATE_ROOT BASE_SCOPES CANDIDATE_SCOPES OUT [IMPACT [EXCLUSIONS]]",
+  );
+  const [baseRev, tree, before, after, output, impacts, exclusions] = args;
+  const baseTree = realpathSync(process.env.VRT_BASE);
+  assert.equal(
+    realpathSync(process.env.VRT_PROJECT),
+    realpathSync(tree),
+    "Use VRT_PROJECT as the candidate",
+  );
+  assert.notEqual(baseTree, realpathSync(tree), "Use a separate served base");
+  const revision = git(
+    tree,
+    "rev-parse",
+    "--verify",
+    "--end-of-options",
+    baseRev + "^{commit}",
+  ).trim();
+  const workspace = mkdtempSync(path.join(path.dirname(output), ".inventory-"));
+  try {
+    identifyTree(baseTree, revision, path.join(workspace, "index"));
+  } finally {
+    rmSync(workspace, { recursive: true });
+  }
+  save(
+    output,
+    await inventory(
+      revision,
+      tree,
+      json(before),
+      json(after),
+      impacts ? json(impacts) : {},
+      exclusions ? json(exclusions) : {},
+    ),
+  );
+}

@@ -1,15 +1,15 @@
 ---
 name: msw
 # prettier-ignore
-description: "Mocks HTTP with msw 3 in Svelte, Storybook, Vitest and SvelteKit. Use when writing http.get handlers or parameters.msw, upgrading from msw 2, or debugging blank stories, handler order, query strings, onUnhandledFrame or mockServiceWorker.js."
-compatibility: "msw 3 on Node 22.12 or later (on SvelteKit 3: Node 22.17, and TypeScript 6 if you use TypeScript); Vitest 5; SvelteKit 3; msw-storybook-addon 3 with Storybook 9 or later (Storybook 10 on SvelteKit 3 and for the Vitest storybook project on Vitest 5)"
+description: Mocks HTTP with MSW 3 in SvelteKit, Storybook and Vitest. Use for http.get, parameters.msw, query strings, handler order, replay, blank stories, route permissions, onUnhandledFrame, mockServiceWorker.js or MSW 2 upgrades.
+compatibility: "MSW 3 on Node 22.12+. SvelteKit 3 needs Node 22.17+ and TypeScript 6 if used. Vitest 5. msw-storybook-addon 3 needs Storybook 9+. Use Storybook 10 or 11 for SvelteKit 3 or the Vitest 5 story project. Check Vite and Vitest peers."
 ---
 
 # MSW (Mock Service Worker)
 
-MSW's API is documented at [mswjs.io/docs](https://mswjs.io/docs), with a [debugging runbook](https://mswjs.io/docs/runbook) and integration guides for [Vitest without Vite](https://mswjs.io/guides/integrations/vitest) and [Vite](https://mswjs.io/guides/integrations/vite); mswjs.io serves no `llms.txt`. The Vitest page sends Vite projects to the Vite page, which has no Vitest setup; follow the Vitest browser steps below. This skill covers where the Svelte, Storybook and Vitest toolchain departs from those pages.
+See the [MSW API](https://mswjs.io/docs) and [debugging runbook](https://mswjs.io/docs/runbook). MSW has no llms.txt. Its [Vitest guide](https://mswjs.io/guides/integrations/vitest) redirects Vite users to the [Vite guide](https://mswjs.io/guides/integrations/vite), which omits Vitest setup. Use the browser steps below.
 
-`vi.mock` replaces a module and MSW replaces the network. Use MSW to apply `svelte-5:testing-svelte`'s "Mock at the right seam" to HTTP, so the component, `fetch`, `Request` and `Response` stay real. Not for replacing a module (`vi.mock`, `svelte-5:testing-svelte`) or for a one-off override in a Playwright test (`page.route`, see E2E below).
+MSW intercepts HTTP while the component, `fetch`, `Request` and `Response` stay real. For modules use `vi.mock` (`svelte-5:testing-svelte`, Core Principles). For a one-off Playwright override use `page.route` (E2E below).
 
 ## Three surfaces, three handler sets
 
@@ -63,7 +63,9 @@ The browser needs the worker script, `mockServiceWorker.js`, served from the app
 
 ## Storybook wiring for Svelte CSF
 
-Baseline handlers go in `setupWorker(...)` inside `mswLoader(...)` from `msw-storybook-addon/csf3`, never in `preview.parameters.msw`: the loader resets to the `setupWorker` set before each story, and a story's own `parameters.msw` (`[...]` or `{ handlers: [...] }`) replaces a project-level one; only the named-Record form merges by key. Write new per-story overrides as `beforeEach={({ msw }) => msw.use(...)}` on `<Story>`; existing `parameters.msw` overrides keep working on the `mswLoader()` path. The `preview.ts` snippet and the override details are in [storybook](references/storybook.md).
+For CSF 3, `mswLoader(setup)` from `msw-storybook-addon/csf3` resets to `setupWorker(...defaults)` before each story. Never put defaults in `preview.parameters.msw`. Existing story overrides work, but arrays and `{ handlers: [...] }` replace the preview value. Only named records merge by key.
+
+Create counters and handlers in each `<Story>`’s `beforeEach={({ msw }) => { ... }}` and call `msw.use(...)` there. Resetting handlers leaves module counters intact. Check **Reload story** in the same tab, then a sibling’s defaults. See [preview setup](references/storybook.md) and [Kit route mocks](references/sveltekit.md).
 
 ## Traps
 
@@ -75,7 +77,7 @@ Baseline handlers go in `setupWorker(...)` inside `mswLoader(...)` from `msw-sto
 - A matched handler whose resolver returns nothing does not make the request unhandled. MSW falls through to the next matching handler and, if none answers, sends the request to the network; `onUnhandledFrame` never sees it. To leave other queries unhandled, match only the query you answer: [handlers](references/handlers.md) has a predicate handler for that
 - msw 3 intercepts navigations, including iframe loads ([msw#2721](https://github.com/mswjs/msw/pull/2721)): a same-origin `<iframe>` load goes through the worker like a `fetch`, so give the framed URL a handler or it is handled as an unmocked request (a warning, or a failure under the guard). A cross-origin frame document never reaches the page's worker; cross-origin `fetch` calls from the page still do
 - Handler modules must be import-safe. Warn on a missing fixture, never throw: Vitest tags skip a test body but still import the file (`svelte-5:vitest`)
-- Run the Vitest storybook project with `--silent` (`svelte-5:storybook-vitest`), or console output buries the errors (msw logs every mocked request, plus a start message, when the setup leaves out `quiet: true`). `--silent` also hides the console warnings that name each unhandled request. In an AI agent's run, Vitest hides them for passing stories even without `--silent` when neither the config nor the CLI sets a reporter (it then uses its `minimal` reporter, `silent: 'passed-only'`). To find a missing fixture, run `pnpm exec vitest run --project storybook --silent=false` (`storybook` being your storybook project's name), with a story file `<file>` appended once you know which one makes the request; the `test:story` script from `svelte-5:storybook-vitest` always passes `--silent`
+- Use `--silent` for the Vitest storybook project. MSW logs startup and each mock unless `quiet: true`. To see unhandled requests, run `pnpm exec vitest run --project storybook --silent=false`, optionally with the story file. Match the project name. The `test:story` template passes `--silent`, and the default AI `minimal` reporter hides passing output even without that flag (`silent: 'passed-only'`). See `svelte-5:storybook-vitest`.
 - MSW's Node network never sees server-side `event.fetch` calls to your own `+server.js` routes. With SSR on (the default) the browser worker does not mock them on first load either, and fetches from a server `load` never reach it ([sveltekit](references/sveltekit.md))
 
 ## A story renders blank or empty (check in this order)

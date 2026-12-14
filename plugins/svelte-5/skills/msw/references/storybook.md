@@ -1,6 +1,6 @@
 # Storybook wiring for Svelte CSF
 
-This page covers `msw-storybook-addon` 3, which needs Storybook 9 or later, with msw 3 and `@storybook/addon-svelte-csf`. SvelteKit 3 runs on Vite 8, which no 9.x `@storybook/sveltekit` accepts: use Storybook 10 with a release whose Vite peer includes 8 (`pnpm view @storybook/sveltekit@10 peerDependencies.vite`). On Vitest 5, the Vitest storybook project needs Storybook 10, the first major whose `@storybook/addon-vitest` peers on Vitest 5; pick a release whose peer range includes it (`pnpm view @storybook/addon-vitest@10 peerDependencies.vitest` lists every 10.x release).
+Use MSW 3 with `msw-storybook-addon` 3 (Storybook 9+). SvelteKit 3 requires Vite 8, outside the Kit framework’s Storybook 9 range. Storybook 10 first supports Vitest 5 in the addon. For 10 or 11 check the exact installed versions with `pnpm view @storybook/sveltekit@<version> peerDependencies.vite` and `pnpm view @storybook/addon-vitest@<version> peerDependencies.vitest`.
 
 ## Contents
 
@@ -22,7 +22,7 @@ This page covers `msw-storybook-addon` 3, which needs Storybook 9 or later, with
 
 ## Upstream sources that mislead a Svelte reader
 
-- The addon's README and MIGRATION.md route you to CSF Next, which `@storybook/addon-svelte-csf` does not support: `definePreview` is missing from the Svelte renderer (`pnpm view @storybook/svelte exports` lists no `./preview`). Do not run `storybook automigrate csf-factories`, which the addon's codemod suggests on exit
+- Storybook 11 supports both plain Svelte CSF 3 previews and CSF 4 factories. Keep a plain preview on the loader path below or use the preview annotations described here. A factory preview uses `preview.meta`. The separate Storybook 10 Svelte CSF addon lacks factory support. Do not run `storybook automigrate csf-factories` as part of an MSW upgrade.
 - The custom-setup examples in the addon's README and MIGRATION.md write `worker.start({ onUnhandledRequest: 'bypass' })` on a `setupWorker()` without handlers; msw 3 ignores that key, so write `onUnhandledFrame` and pass your baseline to `setupWorker(...)`
 - MIGRATION.md says the default setup "ignores common asset and Storybook-internal requests, so custom `onUnhandledRequest` functions written to silence those warnings are likely not needed anymore". On msw 3 that filter sits in the ignored `onUnhandledRequest` callback, so keep your own `onUnhandledFrame` filter (the `preview.ts` loader)
 - The README's "Global handlers" section puts shared handlers in a preview-level `beforeEach({ msw })`. On the `mswLoader()` path that `beforeEach` runs after the loader applies each story's `parameters.msw` and shadows every such override, so keep the baseline in `setupWorker(...)` (where the baseline lives)
@@ -109,7 +109,7 @@ Baseline handlers go in `setupWorker(...)`, never in `preview.parameters.msw`, w
 
 Write new overrides with `beforeEach({ msw })`: MIGRATION.md deprecates `parameters.msw` in its favour, and `createPreviewAnnotations` reads only `beforeEach`. Existing `parameters.msw` overrides keep working on the `mswLoader()` path, so leave them until you switch paths.
 
-- `parameters={{ msw: { handlers: [...] } }}` on `<Story>`: the addon's MIGRATION.md calls both this and the CSF 3 loader API deprecated, and says `parameters.msw` "keeps working in v3 in CSF 3.0 setups only"; it keeps working on the `mswLoader()` path, which Svelte CSF uses. Nothing warns at runtime about `parameters.msw`; the loader's deprecation warning fires only when `parameters.csfFactory === true`, and its text is about `mswLoader`
+- For `<Story parameters={{ msw: { handlers: [...] } }}>`, the addon's MIGRATION.md deprecates both `parameters.msw` and the CSF 3 loader. It says the parameter "keeps working in v3 in CSF 3.0 setups only". Only `mswLoader()` reads it. The runtime warning concerns the loader when `parameters.csfFactory === true`. The parameter itself triggers no warning.
 - `beforeEach={({ msw }) => msw.use(...)}` on `<Story>`: `mswLoader()` runs during `loaders`, before meta and story `beforeEach`, so `context.msw` is set there
 
 ## Leaving the deprecated CSF 3 path
@@ -140,7 +140,7 @@ Baseline handlers, `beforeEach({ msw })` overrides and the per-story reset all w
    ```
 
 2. every per-story override becomes `beforeEach={({ msw }) => msw.use(...)}` on `<Story>`
-3. Add `msw-storybook-addon/preview` to `optimizeDeps.include` (`svelte-5:storybook-vitest` owns `optimizeDeps`). The Vitest storybook project pre-bundles `/csf3` itself but not `/preview`: without the entry, a cold run optimizes it mid-run, reloads, and every story file fails with `Vitest failed to find the current suite` (see also the [addon-vitest docs](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon) on dependency optimization)
+3. If a cold run optimizes `msw-storybook-addon/preview` mid-test and reloads with `Vitest failed to find the current suite`, add that exact import to the Storybook project's `optimizeDeps.include`. For the loader path check `msw-storybook-addon/csf3` instead. Neither is guaranteed. See `svelte-5:storybook-vitest` and the [Vitest addon guide](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon).
 4. remove the addon from `addons` in `.storybook/main.ts`, although the README's CSF 3 setup lists it there and the addon's codemod adds it
 
 Step 4 matters on this path: a listed addon brings its own preview annotations, `createPreviewAnnotations()` with the default setup and a worker without handlers. Its `beforeEach` and yours share one module-level worker and return early once `context.msw` is set, so whichever runs first decides the worker, and your setup with the baseline handlers may never run.

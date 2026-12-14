@@ -1,6 +1,6 @@
 ---
 name: vitest
-description: Vitest test.projects, browser mode with playwright(), optimizeDeps, separate vitest.config from vite.config. Use when editing vitest config, debugging flaky browser tests, upgrading @vitest/*, or splitting node vs browser projects.
+description: Configures Vitest 5 test.projects and browser mode with playwright(). Use for vitest.config and vite.config separation, @vitest/* upgrades, Node isolation, flaky Storybook runs or optimizeDeps reloads.
 compatibility: Written for Vitest 5 (Node 22.12+, 24 or 26+; Vite ^6.4.0 || ^7.0.0 || ^8.0.0; factory browser provider, test.projects)
 ---
 
@@ -9,15 +9,13 @@ compatibility: Written for Vitest 5 (Node 22.12+, 24 or 26+; Vite ^6.4.0 || ^7.0
 ## Config
 
 - **Docs:** if unsure about an API, fetch `https://vitest.dev/llms.txt`. Do not guess
-- **Config file:** use **`vitest.config.{ts,mts,js,mjs}`** for `test` / `test.projects`. Vitest-only-in-`vite.config` merges badly with multiple projects and Storybook
-- **Gate:** no `vitest.config.*` but `vite.config` has **`test:`** (or no Vitest file), **ask** before adding projects or Storybook whether to introduce `vitest.config.ts` and move `test` out of Vite
-- **Projects inherit the root (Vitest 5):** inline `test.projects` get the root's `plugins`, `resolve`, `optimizeDeps`, and `setupFiles`; `extends: false` opts out. **NEVER repeat an inherited root plugin inside a project**: a second `svelte()` compiles components twice. Inheritance rules, `sharedViteServer`, tags: [references/config-projects.md](references/config-projects.md)
+- Use `vitest.config.{ts,mts,js,mjs}` for `test` and `test.projects`. Vite-only test configuration merges poorly with multiple projects and Storybook. If no Vitest config exists, **ask before adding projects or Storybook** whether to create one and move any `test` block out of Vite.
+- Inline projects inherit root `plugins`, `resolve`, `optimizeDeps` and `setupFiles` unless `extends: false`. **NEVER repeat inherited plugins.** Duplicate `svelte()` compiles components twice. See [inheritance, sharedViteServer and tags](references/config-projects.md).
 - Upgrade: bump all **`@vitest/*`** together. Vitest 4 to 5 breaking changes, post-upgrade cleanup, and 5.0 to 5.1 changes: [references/vitest-5-upgrade.md](references/vitest-5-upgrade.md)
 - **`browser.provider`:** `import { playwright } from '@vitest/browser-playwright'` to `provider: playwright()` (factory, not a string). Use `import { page } from 'vitest/browser'`: not `@vitest/browser/context`
-- **`rune_outside_svelte`:** a rune "is only available inside `.svelte` and `.svelte.js/ts` files"; in browser mode, until the page has loaded Svelte's client runtime (a component, `vitest-browser-svelte` or an import from `svelte` itself, e.g. `tick`), a `$state` call shows `ReferenceError: $state is not defined` instead (the form in a node project is not covered here). Cause: the rune sits in a `.js`/`.ts` file without the `.svelte.` infix (`foo.svelte.ts` and `foo.svelte.test.ts` have it); rename it, update its imports, and for a test file check which project's `include` and `exclude` the new name matches. On Vite 8, a dependency's file must end in `.svelte.js`/`.svelte.ts`; report one that does not to the library. More in `svelte-5:testing-svelte` troubleshooting
-- **`optimizeDeps.exclude` does not fix `rune_outside_svelte`** on Vite 8: the file name decides whether vite-plugin-svelte compiles the runes, pre-bundled or not (pre-bundling uses Rolldown since Vite 8, esbuild before)
+- **`rune_outside_svelte`** in browser mode can appear as `ReferenceError: $state is not defined` before a component, `vitest-browser-svelte` or `svelte` import such as `tick` loads the client runtime. Use `.svelte` or the `.svelte.` infix (`foo.svelte.ts`, `foo.svelte.test.ts`). Update imports and check project include/exclude globs. On Vite 8, report dependency files with runes missing the required `.svelte.js` or `.svelte.ts` suffix. The filename controls compilation. `optimizeDeps.exclude` cannot fix it, regardless of prebundling (Rolldown on Vite 8, previously esbuild). See `svelte-5:testing-svelte` troubleshooting.
 - **`optimizeDeps.include`:** deps that trigger mid-test optimization (e.g. `minisearch`) to reduce flakes; once you list one msw entry point, list every one you import, or narrow frames with `frame.protocol` (`svelte-5:msw`). Symptoms, fixes and `optimizeDeps.entries`: [references/flake-hygiene.md](references/flake-hygiene.md)
-- **Storybook:** **`vitest.config.ts`** + `storybookTest` + browser `playwright()`: `svelte-5:storybook-vitest`, [manual setup](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon#manual-setup-advanced)
+- For Storybook 11, scope `storybookTest()` and browser `playwright()` to the story project in `vitest.config.ts`. Preview annotations load automatically. Include only real extra setup files. See `svelte-5:storybook-vitest` and [manual setup](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon#manual-setup-advanced).
 - **Reports and coverage:** file-reporter paths go in `test.outputFile` (reporter options beat the CLI; the HTML reporter takes `outputDir`); coverage thresholds take flat metric keys, a Jest-style `global` key enforces nothing: [references/config-projects.md](references/config-projects.md)
 
 ## Writing tests
@@ -34,4 +32,6 @@ compatibility: Written for Vitest 5 (Node 22.12+, 24 or 26+; Vite ^6.4.0 || ^7.0
 
 ## Before any green claim
 
-Browser and Storybook suites are flaky on a single run. Kill a test-server port holder left over from an earlier run of this suite (never another project's live run), clear `node_modules/.vite` and `node_modules/.cache/storybook`, then run three times: counts must match within ±0 tests and setup time within ±30%. A `--last-failed` or `--since-last-run` run is not one of the three. If runs diverge, investigate the flake BEFORE claiming any fix works. Full protocol and flake patterns: [references/flake-hygiene.md](references/flake-hygiene.md).
+1. Stop only stale servers from this suite. Clear `node_modules/.vite` and `node_modules/.cache/storybook` once.
+2. Run the full browser or Storybook suite three times. Exclude `--last-failed` and `--since-last-run` runs.
+3. Require identical counts (±0 tests), setup time within ±30%, no unhandled errors and no mid-run reloads. Investigate [divergence](references/flake-hygiene.md) before claiming a fix.

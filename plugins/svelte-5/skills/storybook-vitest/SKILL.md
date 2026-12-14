@@ -1,19 +1,21 @@
 ---
 name: storybook-vitest
-description: "Svelte CSF stories as Vitest browser tests via @storybook/addon-vitest: play, tags, decorators, asChild. Use when wiring or debugging them in Vitest/CI, or on 'Vitest failed to find the current suite' or props_invalid_value. Not for React/Vue."
-compatibility: Vitest 5, Storybook 10 for Svelte (Vite) with an @storybook/addon-vitest whose peer range includes Vitest 5, @storybook/addon-svelte-csf, msw 3 with msw-storybook-addon 3 (see svelte-5:msw)
+description: Runs Svelte CSF stories as Vitest browser tests with @storybook/addon-vitest. Use for Storybook 11 migration, CI, play, tags, decorators, asChild, props_invalid_value or 'Vitest failed to find the current suite'. Excludes React and Vue.
+compatibility: Vitest 5, Storybook 11 for Svelte on Vite, @storybook/addon-vitest with compatible peers, MSW 3 with msw-storybook-addon 3 (svelte-5:msw).
 user-invocable: false
 ---
 
 # Storybook Vitest + Svelte CSF
 
-Stories are **`.stories.svelte`** with **`defineMeta`** and **`<Story>`** from `@storybook/addon-svelte-csf`; ignore JSX/TSX/CSF3-TS story patterns here. Official reference: [Vitest addon](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon), use it for **plugin, browser mode, CLI, tags, debugging, CI**; ignore non-Svelte story file examples there. [Manual setup](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon#manual-setup-advanced) · [Example configuration files](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon#example-configuration-files) · [Options](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon#options)
+Use `.stories.svelte` and `<Story>`. In Storybook 11, import `defineMeta` from the framework in `main.ts` (`@storybook/sveltekit` or `@storybook/svelte-vite`) for a plain preview. Use `preview.meta` with a factory preview. The [Vitest addon guide](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon) covers the plugin, browser mode, tags, CLI, debugging and CI. Keep Svelte CSF when the examples use JSX or TypeScript stories.
+
+See [setup and CI](references/config.md) and [addon options](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon#options). On 11 keep `@storybook/addon-vitest`, remove the standalone Svelte CSF addon and move custom `setProjectAnnotations` entries to the preview. Keep unrelated setup imports.
 
 ## How it works
 
 - Plugin **`storybookTest`** turns stories into Vitest tests via [portable stories (Vitest)](https://storybook.js.org/docs/api/portable-stories/portable-stories-vitest). **No Storybook server** required for the test run
 - Each `<Story>`: smoke render; a **`play`** function runs as the interaction test ([interaction testing](https://storybook.js.org/docs/writing-tests/interaction-testing), [asserting with expect](https://storybook.js.org/docs/writing-tests/interaction-testing#asserting-with-expect))
-- A component inside the story that throws while the story renders leaves its story green, with or without a decorator, unless a `play` assertion fails on what did not render. Vitest reports that throw as an "unhandled error", exits non-zero, and names "the last test to run before this error". Find the throwing component in that block's `❯` source frames: its component stack can show it as `in <unknown>`. Exception: when a decorator returns a bare component (`() => Wrapper`), the Vitest run renders the `defineMeta` component without props in its place, and a throw from that instance fails its story and prints under that failed story (`references/storybook-decorator.md`, "Decorator return form"). A `console.error` alone does not fail anything. Read the "Unhandled Errors" block, not just the pass count
+- Inspect Vitest’s **Unhandled Errors** even when a story passes. A child render error can leave the story green and fail the run. Check the last test and the `❯` source frames when the stack shows `in <unknown>`. Assert the rendered outcome in `play`. A console error alone need not fail the test. See [decorator errors](references/storybook-decorator.md) for the Storybook 10 argless fallback.
 - `--silent` hides the console output of every story. Separately, an AI agent's run with no reporter set in the config or the CLI uses Vitest's `minimal` reporter, which hides the output of passing stories even without `--silent`. `--silent=false` shows it (`references/config.md`)
 - To make logged errors fail a story, install the spy before the story renders (a spy created inside `play` misses errors logged during render):
   1. Declare `let errorSpy;` in `<script module>` (`let errorSpy: ReturnType<typeof spyOn>;` in `lang="ts"`)
@@ -24,45 +26,28 @@ Stories are **`.stories.svelte`** with **`defineMeta`** and **`<Story>`** from `
 
 ## `.stories.svelte` + `play`
 
-Use **`storybook/test`** (`expect`, `within`, `userEvent`, `waitFor`) in `play`. Scope queries with **`canvasElement`** to `within(canvasElement)`.
+In Storybook 11 follow the installed write-stories skill. Query `canvas` directly and use `userEvent` from the play context. Import `expect`, `fn` and `waitFor` from `storybook/test` as needed. Legacy `within(canvasElement)` scopes raw DOM queries. Keep `canvasElement` for Vitest screenshots.
 
-**Every story with interactive elements (inputs, autocompletes,
-buttons, forms) MUST have a `play` function** that interacts and
-asserts the result. A smoke render (`<Story name="Default" />`)
-stays green even when a component inside the story throws while rendering, or the story
-renders nothing. In `play`:
+**Every interactive story MUST have a `play` function that exercises the control and verifies the outcome.** A smoke render can pass with an empty or throwing child.
 
-1. Interact: click, type, select, submit
-2. Assert the result: the selected value, the changed text, the
-   callback data, the visual state change
-3. **Never silently skip**: no `if (items.length > 1)`
-   guards; if the dropdown should have options, assert that it has them
-
-A play function that opens a dropdown but never selects a value is
-not a test, and neither is one that selects a value but never checks
-WHICH value. Assert the value the interaction produced, for example
-the exact string an autocomplete's `onChange` received: checking only
-that something was selected misses a callback that passes objects
-instead of strings.
+1. Wire callback args with `fn()` from `storybook/test`. Assert the starting state and check for stale calls.
+2. Click, type, select or submit. Open dropdowns, assert the expected options and select one. Never skip selection with `if (items.length > 1)`.
+3. Check the changed text, selected value or visual state. Then assert the callback count and exact arguments. An object in place of a string must fail.
 
 **Tags:** default `storybookTest({ tags: { include: ['test'], … } })` ([API](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon#tags)), only stories carrying an included tag run; `test` is applied to every story by default, so a story stays out of the run only through `!test`, a tag in `exclude`, a tag in `skip`, or a custom `include` list. `!test`, `exclude`, and a non-matching `include` drop the story before Vitest sees it: it is neither run nor counted. A tag in `skip` keeps the story as a skipped test (`1 passed | 1 skipped` in the test count). Add other [tags](https://storybook.js.org/docs/writing-stories/tags) to **`include`** only to pick up stories that opted out with `!test` (a story tagged only `autodocs` already runs, because it also carries the default `test` tag). Set tags on **`defineMeta`** / stories or adjust `include` / `exclude` / `skip` (exclude wins if the same tag is both included and excluded).
 
 ```svelte
 <script module>
-  import { defineMeta } from "@storybook/addon-svelte-csf";
-  import { expect, within, userEvent } from "storybook/test";
+  import { defineMeta } from "@storybook/sveltekit";
+  import { expect } from "storybook/test";
   import MyComponent from "./MyComponent.svelte";
 
-  const { Story } = defineMeta({
-    title: "MyComponent",
-    component: MyComponent,
-  });
+  const { Story } = defineMeta({ component: MyComponent });
 </script>
 
 <Story
   name="Default"
-  play={async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
+  play={async ({ canvas, userEvent }) => {
     const button = canvas.getByRole("button");
     await userEvent.click(button);
     // getByText matches the full text by default: this checks the text the click produced
@@ -86,7 +71,7 @@ A `!test` story next to a running story in the same file leaves `Tests 1 passed 
 
   Fix:
   1. If the output shows `Failed to run dependency scan. Skipping dependency pre-bundling.`, Vite skipped the scan; dependencies outside `optimizeDeps.include` may then be found while tests run. Read the error printed with it and fix its cause; when it points into a dependency, report it to that package (`svelte-5:vitest` flake-hygiene reference)
-  2. Add the newly discovered deps (named in the `dependency optimized:` or `dependencies optimized:` line; earlier Vite releases: the `✨ new dependencies optimized:` line) to **`optimizeDeps.include`** ([FAQ](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon#how-do-i-fix-the-error-vitest-failed-to-find-the-current-suite-error)) on the **storybook project config** itself, copying each specifier verbatim from your own `import` statements. Common culprits: `msw-storybook-addon/preview` on the addon's `createPreviewAnnotations` path (the storybook project pre-bundles `msw-storybook-addon/csf3` itself: `svelte-5:msw`), `@storybook/addon-svelte-csf`, `@storybook/addon-docs`. To let the scan find deps itself, list its start files in `optimizeDeps.entries` (`svelte-5:vitest` flake-hygiene reference, Settings)
+  2. Add the exact specifier from your imports to the Storybook project's [`optimizeDeps.include`](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon#how-do-i-fix-the-error-vitest-failed-to-find-the-current-suite-error) when Vite logs `dependency optimized:`, `dependencies optimized:` or `✨ new dependencies optimized:` mid-run. Examples include `@storybook/addon-docs` and the MSW import (`msw-storybook-addon/csf3` or `msw-storybook-addon/preview` for `createPreviewAnnotations`). For a missed scan, see `optimizeDeps.entries` in `svelte-5:vitest` flake hygiene.
   3. Check the run for a wrong entry. On Vite 8, an unexported subpath of an installed package aborts the run before any test executes (`... is not exported under the conditions [...]`, `Test Files no tests`); a package that is not installed only warns (`Failed to resolve dependency`) and the run passes; an entry that resolves but is not what you import passes silently and pre-bundles the wrong module. Only the first is loud
   4. Any fix for this error is **UNVERIFIED** until the flake-hygiene protocol passes
 - **Single-run bias:** this addon is PARTICULARLY prone to different test counts between runs on the same checkout. A "Test Files N passed (N)" line on one run does NOT prove the suite is healthy: NEVER claim "fixed" or "green" from a single run on this suite. If the user shows a failing screenshot and your run goes green, first acknowledge you cannot reproduce their failure and ask for their log or reproduction conditions, rather than re-running for another green. See `frontend:validate` flake rules and the `svelte-5:vitest` flake-hygiene reference
@@ -96,10 +81,9 @@ A `!test` story next to a running story in the same file leaves `Tests 1 passed 
 
 ## `asChild`, decorators, and context
 
-1. Return a decorator component as `() => ({ Component: Wrapper })`. A bare `() => Wrapper` works in the Storybook UI but not in the Vitest run, where an argless instance of the `defineMeta` component (if it has one) renders in its place, with no render error unless that component throws without props (`references/storybook-decorator.md`, "Decorator return form")
-2. A decorator in that form that calls `setContext` provides that context to the story component, in the Vitest run and in the Storybook UI: with Svelte CSF, `DecoratorHandler` renders the CSF story renderer inside the decorator, and the story component inside that
-3. `asChild` and a decorator in that form can share a story: the `asChild` content renders inside the story renderer, so the component renders once, with the props you pass
-4. Use `asChild` when the story passes props to the component inline rather than through `args`, or renders a wrapper component around it (`references/storybook-decorator.md`, "`asChild` pattern"; `svelte-5:storybook`)
+1. Use `() => ({ Component: Wrapper })` for portable decorators. Storybook 11 also accepts a component function. See [decorator return form](references/storybook-decorator.md) for the Storybook 10 fallback.
+2. The CSF renderer sits inside the decorator in both Canvas and Vitest, so the wrapper can provide context with `setContext`.
+3. Use `asChild` for inline props or explicit wrappers. It can coexist with a decorator. Pass callback spies to the inline child explicitly. The children snippet receives no args. Check for one render with those props.
 
 ## Related
 

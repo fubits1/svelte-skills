@@ -39,8 +39,7 @@ story (a component stack through `StoryRenderer.svelte`) does not fail the story
 story stays green, the error appears in Vitest's "Unhandled Errors" block, with the
 component stack through `DecoratorHandler.svelte` (and your wrapper, when there is one), and
 the run exits 1. A failing assertion in `play`
-does fail the story, and so does an error from the argless instance a bare decorator
-leaves in the Vitest run ("Decorator return form").
+does fail the story. On Storybook 10 an error from the bare decorator fallback also fails it (see “Decorator return form”).
 
 ## A common render error: `props_invalid_value`
 
@@ -77,7 +76,7 @@ Or, in the child, drop the fallback when `undefined` is a valid value:
 1. Read Vitest's "Unhandled Errors" block: a throw inside the story lands there with the
    Svelte component stack (e.g. `in <YourDecorator>.svelte`, `in DecoratorHandler.svelte`),
    even when the story also fails on a `play` assertion. The stack can show the throwing
-   component as `in <unknown>`; the `❯` source frames below it name its file and line. A throw from a bare decorator's
+   component as `in <unknown>`; the `❯` source frames below it name its file and line. On Storybook 10 a throw from a bare decorator's
    argless instance shows only in that story's failure output (step 4)
 2. Open the story via Playwright on the running Storybook (finding or starting it: `svelte-5:storybook`)
 3. Check the browser console for the Svelte error and its component stack
@@ -99,12 +98,9 @@ decorators: [() => ({ Component: MyWrapper })]
 decorators: [() => ({ Component: MyWrapper, props: { value: 'mock' } })]
 ```
 
-A decorator that returns the bare component (`() => MyWrapper`) works in the Storybook UI
-(`storybook dev` and a built Storybook), but not in the Vitest run. `@storybook/svelte`
-replaces a decorator result that has no own enumerable keys with the `defineMeta`
-component, rendered without props (nothing, when `defineMeta` has no `component`). In
-`storybook dev` a component carries a `__docgen` key; in the Vitest run it has none. In the
-Vitest run:
+In Storybook 11, `prepareStory` accepts a bare component function even if it has no enumerable keys. Only falsy results and empty objects fall back to the meta component.
+
+**Storybook 10 only.** A bare `() => MyWrapper` can work in dev or a build but fail in Vitest. The renderer tests for enumerable keys. A component can carry `__docgen` in dev and have no keys under Vitest. The fallback renders the meta component without props, or nothing if none is set. Symptoms include
 
 - the wrapper's markup, `setContext` calls and `store.set` calls are missing, and
   `getContext` returns `undefined` (or the reader's own fallback)
@@ -119,15 +115,7 @@ Vitest run:
 - when it renders no children, the story's content disappears: the args instance of an
   args story and the content of an `asChild` story
 
-In the Vitest run the bare form loses the wrapper and the `{ Component }` form keeps it, for Svelte 4
-(`export let`, `<slot />`) and runes decorators alike, at story level, at meta level and in
-`.storybook/preview.ts` `decorators`.
-
-To find such decorators, search the stories and `.storybook/preview.ts` for `decorators`
-entries whose function returns a component (`() => MyWrapper`) instead of
-`{ Component: MyWrapper }`, and convert each. Then add or keep a `play` that checks the
-wrapper's markup or context, and run the story in Vitest 3 times (`pnpm test:story <Pattern>`;
-`frontend:validate` flake rules).
+On 10 this affects Svelte 4 (`export let`, `<slot />`) and runes decorators at story, meta and preview level. Search the stories and `.storybook/preview.ts` for bare returns. Convert affected wrappers to `{ Component: MyWrapper }`. On 11 check the actual failure before changing a decorator. Assert markup or context in `play` and run `pnpm test:story <Pattern>` three times (`frontend:validate`).
 
 ## Context propagation
 
@@ -145,20 +133,20 @@ For a story that passes props to the component inline rather than through `args`
 
 ```svelte
 <script module>
- import { defineMeta } from '@storybook/addon-svelte-csf'
- import { expect, within } from 'storybook/test'
+ import { defineMeta } from '@storybook/sveltekit'
+ import { expect } from 'storybook/test'
  import MyComponent from './MyComponent.svelte' // renders <p>{prop} / {$ctx}</p>, $ctx from getContext('myContext')
  import MyWrapper from './MyWrapper.svelte'
 
- const { Story } = defineMeta({ title: 'MyComponent', component: MyComponent })
+ const { Story } = defineMeta({ component: MyComponent })
 </script>
 
 <Story
  name="Default"
  asChild
- play={async ({ canvasElement }) => {
+ play={async ({ canvas }) => {
   // assert what the props and the wrapper's context produce, not just that it rendered
-  await expect(within(canvasElement).getByText('value / from wrapper')).toBeVisible()
+  await expect(canvas.getByText('value / from wrapper')).toBeVisible()
  }}
 >
  <MyWrapper>

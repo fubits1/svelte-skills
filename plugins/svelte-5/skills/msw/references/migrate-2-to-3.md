@@ -108,7 +108,7 @@ Already on addon 3 with msw 2:
 From addon 2, in this order:
 
 1. Bump `msw-storybook-addon` to the latest 3.x and check that `pnpm exec msw-storybook-addon --help` runs: step 3 needs that bin, which the first 3.x releases named `msw-storybook-migrate`. The addon needs Storybook 9 or later
-2. Follow [MIGRATION.md](https://github.com/mswjs/msw-storybook-addon/blob/main/MIGRATION.md) for the API delta, but skip its CSF Next steps: Svelte CSF cannot use `definePreview`
+2. Follow [MIGRATION.md](https://github.com/mswjs/msw-storybook-addon/blob/main/MIGRATION.md) for the API changes. Keep the existing preview format. Storybook 11 supports CSF 4 factories, but upgrading MSW does not require converting Svelte stories.
 3. Run its codemod (`pnpm exec msw-storybook-addon migrate`, `--dry-run` first), never `npx msw-storybook-migrate` as Storybook's MSW page shows: that npm package name belongs to an unrelated publisher. It rewrites `parameters.msw` in the preview and JS/TS stories to `beforeEach({ msw })` and does not touch `.stories.svelte` files (storybook reference), so a mixed project ends up with both forms:
    - it also registers `msw-storybook-addon` in `addons` in `.storybook/main.*`: keep that on the `mswLoader()` path, remove it when you switch to `createPreviewAnnotations` (storybook reference)
    - keep the rewritten story-level forms: both work on addon 3, and the `.stories.svelte` files the codemod does not reach keep their `parameters.msw` overrides (step 6)

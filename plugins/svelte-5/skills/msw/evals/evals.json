@@ -1,0 +1,44 @@
+{
+  "skill_name": "msw",
+  "evals": [
+    {
+      "id": 1,
+      "name": "replay",
+      "kind": "forward",
+      "prompt": "In a Storybook 11 SvelteKit story with MSW 3 and msw-storybook-addon 3, GET /teams must return [], then HTTP 503, then [\"West\"]. A counter in the story module works once but Reload story fails. Give a replacement story hook and a same-tab regression check. Keep other stories on the existing worker defaults.",
+      "expected_output": "Create request state and handlers per story invocation, preserve the three responses, and verify isolation by replay and switching stories.",
+      "files": [],
+      "assertions": [
+        "Creates the request counter inside a per-run hook.",
+        "Registers a story override on the provided worker with empty, 503 and West responses in order.",
+        "Checks two runs without page refresh and verifies other stories use their original handlers."
+      ]
+    },
+    {
+      "id": 2,
+      "name": "route-auth",
+      "kind": "forward",
+      "prompt": "A SvelteKit 3 story needs page.params.id = \"42\", a 500 from GET /items/42, and edit permission. In Storybook 11 preview.ts awaits getJwt at import time and beforeEach returns seedPermissions(parameters.auth?.perms). The default story must remain unchanged. Show the story configuration and how to check both orders.",
+      "expected_output": "Use the Kit state mock for route data, the existing permission hook and a story-specific HTTP override. Check the default state after switching.",
+      "files": [],
+      "assertions": [
+        "Sets route state via the Kit mock in a story hook and avoids removed parameters.",
+        "Uses auth.perms and avoids a late JWT request override.",
+        "Isolates the /items/42 error response and checks route, response and permissions in both orders."
+      ]
+    },
+    {
+      "id": 3,
+      "name": "query",
+      "kind": "regression",
+      "prompt": "Our MSW 3 GET /items?page=2 handler also matches page 1. Write a single handler returning [\"A\"] for page 1 and [\"B\"] for page 2, defaulting to page 1. Include example requests and explain how to catch accidental unmocked API requests in browser tests.",
+      "expected_output": "Parse the request URL in a path handler, distinguish query values and detect unexpected API requests.",
+      "files": [],
+      "assertions": [
+        "Matches /items without a query string and parses request.url.",
+        "Returns A for missing page and page 1, B for page 2 and gives examples.",
+        "Provides an actionable browser unhandled API request check."
+      ]
+    }
+  ]
+}

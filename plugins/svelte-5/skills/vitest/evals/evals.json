@@ -1,0 +1,44 @@
+{
+  "skill_name": "vitest",
+  "evals": [
+    {
+      "id": 1,
+      "name": "projects",
+      "kind": "forward",
+      "prompt": "Vitest 5 runs Node tests in tests/node and Svelte browser tests in tests/browser. vite.config.ts already loads sveltekit(). Add a separate Storybook 11 browser project with Chromium. Give concrete project entries, preserve the existing plugins without duplicate transforms and show how to isolate CI runs.",
+      "expected_output": "Separate all three projects, inherit Kit once, isolate browser settings and let the Storybook plugin discover stories.",
+      "files": [],
+      "assertions": [
+        "Uses separate Node, browser and Storybook projects, inheriting SvelteKit once.",
+        "Uses the browser provider factory with Chromium and scopes storybookTest to its project.",
+        "Uses separate CI project selection and avoids collecting stories in Node."
+      ]
+    },
+    {
+      "id": 2,
+      "name": "late-reload",
+      "kind": "forward",
+      "prompt": "Our full Storybook project aborts dynamic imports after Vite logs dependencies optimized: date-fns followed by a reload. The same file passes alone. main.ts lists ../src/**/*.stories.svelte. Show the smallest targeted config change and explain what evidence would distinguish a real fix from a lucky rerun.",
+      "expected_output": "Scope dependency optimization to the failing project and verify stable discovery, counts and absence of reloads across repeated full runs.",
+      "files": [],
+      "assertions": [
+        "Scopes the new dependency to Storybook optimizeDeps.include.",
+        "Uses root-relative entries if configuring the scan and verifies removal of the reload.",
+        "Checks repeated full suite counts and unhandled errors."
+      ]
+    },
+    {
+      "id": 3,
+      "name": "node-only",
+      "kind": "regression",
+      "prompt": "A Node test of normalizeTitle fails because the second case inherits the first spy on Date.now. It lives in tests/node/title.test.ts. Our test:file script accepts a path. Write two isolated tests for normalizeTitle(\"Hi\") returning Hi-10 and Hi-20 for mocked timestamps 10 and 20. Do not change the browser projects.",
+      "expected_output": "Use a scoped spy and guaranteed restoration, assert both exact outputs and run the focused Node test without Storybook.",
+      "files": [],
+      "assertions": [
+        "Mocks Date.now independently with 10 and 20 and asserts both exact strings.",
+        "Restores the original function even on failure.",
+        "Runs test:file with tests/node/title.test.ts and leaves browser config alone."
+      ]
+    }
+  ]
+}

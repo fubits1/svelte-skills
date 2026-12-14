@@ -151,7 +151,21 @@ Both interceptors matter for a `fetch` to an external origin from a universal `l
 
 ## SvelteKit + Storybook
 
-`@storybook/sveltekit` mocks SvelteKit modules such as `$app/navigation` and `$app/state` through `parameters.sveltekit_experimental`, documented on [Storybook's SvelteKit page](https://storybook.js.org/docs/get-started/frameworks/sveltekit). None of its keys covers `fetch`, so a component reading `page.params` and fetching needs both mechanisms. With only the first, the story renders the right route params and no data.
+[Storybook 11](https://storybook.js.org/docs/get-started/frameworks/sveltekit) rejects `parameters.sveltekit_experimental`. On 10 use its `state.page` and `navigation` keys. On 11 import `page` from `$app/state` and navigation spies from `$app/navigation`. Mock HTTP separately.
+
+```svelte
+<Story
+  name="Unavailable"
+  beforeEach={({ msw }) => {
+    const previous = page.params
+    page.params = { id: '42' }
+    msw.use(http.get('/items/42', () => new HttpResponse(null, { status: 500 })))
+    return () => { page.params = previous }
+  }}
+/>
+```
+
+Import `http` and `HttpResponse` from `msw`. A handler runs too late for a token fetched at preview startup. If a preview hook seeds permissions, use its parameter and keep its cleanup. Check route, response and permissions in both story orders.
 
 Stories do not run the route's `load`, so anything arriving as a `data` prop must be passed as an arg. MSW only covers `fetch` calls the component makes itself.
 

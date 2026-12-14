@@ -1,5 +1,11 @@
 # Client-Server Test Alignment
 
+## Contents
+
+- [The problem](#the-problem)
+- [The solution](#the-solution)
+- [Shared validation logic](#shared-validation-logic)
+
 ## Client-Server Alignment
 
 ### The Problem

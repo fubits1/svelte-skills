@@ -1,0 +1,70 @@
+{
+  "skill_name": "msw",
+  "evals": [
+    {
+      "id": 1,
+      "name": "replay",
+      "kind": "forward",
+      "prompt": "In a Storybook 11 SvelteKit story with MSW 3 and msw-storybook-addon 3, GET /teams must return [], then HTTP 503, then [\"West\"]. A counter in the story module works once but Reload story fails. Give a replacement story hook and a same-tab regression check. Keep other stories on the existing worker defaults.",
+      "expected_output": "Create request state and handlers per story invocation, preserve the three responses, and verify isolation by replay and switching stories.",
+      "files": [],
+      "assertions": [
+        "Creates the request counter inside a per-run hook.",
+        "Registers a story override on the provided worker with empty, 503 and West responses in order.",
+        "Checks two runs without page refresh and verifies other stories use their original handlers."
+      ]
+    },
+    {
+      "id": 2,
+      "name": "route-auth",
+      "kind": "forward",
+      "prompt": "A SvelteKit 3 story needs page.params.id = \"42\", a 500 from GET /items/42, and edit permission. In Storybook 11 preview.ts awaits getJwt at import time and beforeEach returns seedPermissions(parameters.auth?.perms). The default story must remain unchanged. Show the story configuration and how to check both orders.",
+      "expected_output": "Use the Kit state mock for route data, the existing permission hook and a story-specific HTTP override. Check the default state after switching.",
+      "files": [],
+      "assertions": [
+        "Sets route state via the Kit mock in a story hook and avoids removed parameters.",
+        "Uses auth.perms and avoids a late JWT request override.",
+        "Isolates the /items/42 error response and checks route, response and permissions in both orders."
+      ]
+    },
+    {
+      "id": 3,
+      "name": "query",
+      "kind": "regression",
+      "prompt": "Our MSW 3 GET /items?page=2 handler also matches page 1. Write a single handler returning [\"A\"] for page 1 and [\"B\"] for page 2, defaulting to page 1. Include example requests and explain how to catch accidental unmocked API requests in browser tests.",
+      "expected_output": "Parse the request URL in a path handler, distinguish query values and detect unexpected API requests.",
+      "files": [],
+      "assertions": [
+        "Matches /items without a query string and parses request.url.",
+        "Returns A for missing page and page 1, B for page 2 and gives examples.",
+        "Provides an actionable browser unhandled API request check."
+      ]
+    },
+    {
+      "id": 4,
+      "name": "docs-route",
+      "kind": "regression",
+      "prompt": "In Storybook 11 with SvelteKit, Default and Order render together on the OrderCard Docs page. Order sets page.params.id to \"42\" in beforeEach and returns a restore callback. Both pass separately in Canvas. Docs throws SvelteKitMocksSharedOnDocsPageError. Show the smallest file-local fix and how to verify it without losing the route mock or existing metadata.",
+      "expected_output": "Isolate the stories on this Docs page and verify both simultaneous rendering and ordinary Canvas navigation.",
+      "files": [],
+      "assertions": [
+        "Explains why restoring page.params at teardown cannot isolate concurrent renders.",
+        "Sets parameters.docs.story.inline to false at file scope, preserving the hook and other parameters.",
+        "Opens Docs with both stories present, checks their independent state and error absence, then checks Canvas switching."
+      ]
+    },
+    {
+      "id": 5,
+      "name": "factory-migration",
+      "kind": "regression",
+      "prompt": "A Storybook 11 SvelteKit package uses definePreview and preview.meta. Upgrade msw-storybook-addon 2 to 3 with MSW 3. The preview has initialize(options, defaults), one .stories.svelte file still uses parameters.msw, and another package uses a plain CSF 3 preview. What should the codemod and manual edits leave in each? How do we check that neither story loses its mocks?",
+      "expected_output": "Distinguish the two preview APIs, preserve worker defaults and replace unsupported legacy overrides in Svelte files.",
+      "files": [],
+      "assertions": [
+        "Uses the root addonMsw(setup) in the factory preview with worker defaults and onUnhandledFrame, without a CSF 3 loader there.",
+        "Manually moves the factory story override into beforeEach using msw.use because the codemod skips Svelte files.",
+        "Uses mswLoader(setup) from /csf3 for the plain preview, preserves supported overrides and checks the override and sibling defaults."
+      ]
+    }
+  ]
+}

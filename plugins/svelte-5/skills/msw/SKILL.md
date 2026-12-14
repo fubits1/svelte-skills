@@ -2,7 +2,7 @@
 name: msw
 # prettier-ignore
 description: Mocks HTTP with MSW 3 in SvelteKit, Storybook and Vitest. Use for http.get, parameters.msw, query strings, handler order, replay, blank stories, route permissions, onUnhandledFrame, mockServiceWorker.js or MSW 2 upgrades.
-compatibility: "MSW 3 on Node 22.12+. SvelteKit 3 needs Node 22.17+ and TypeScript 6 if used. Vitest 5. msw-storybook-addon 3 needs Storybook 9+. Use Storybook 10 or 11 for SvelteKit 3 or the Vitest 5 story project. Check Vite and Vitest peers."
+compatibility: "MSW 3 on Node 22.12+. SvelteKit 3 needs Node 22.17+ and TypeScript 6 if used. Vitest 5. Storybook 11 with msw-storybook-addon 3. Check Vite and Vitest peers."
 ---
 
 # MSW (Mock Service Worker)
@@ -15,7 +15,7 @@ Keep components, `fetch`, `Request` and `Response` real. Mock modules with `vi.m
 
 | Surface | Started in | Handler set |
 | --- | --- | --- |
-| Storybook | `mswLoader()` in `.storybook/preview.ts` | full: every story must be hermetic |
+| Storybook | [Preview](references/storybook.md) with `addonMsw(setup)` or `mswLoader(setup)` | full: every story must be hermetic |
 | Vitest browser | `setupWorker` in a setup file, once per page | narrow: per-test `worker.use()`, plus a guard that fails on unmocked requests |
 | Dev app | gated entry import ([Vite integration](https://mswjs.io/guides/integrations/vite)); on SvelteKit, `init` in `hooks.client`/`hooks.server` via `virtual:msw` | narrow: only what the backend lacks |
 
@@ -25,7 +25,7 @@ Keep one handler set per surface; one shared array makes dev stop reaching your 
 
 Before step 1: install msw (`pnpm add -D msw`, or the `@msw/sveltekit` add-on on SvelteKit), serve the worker script (next section), and create the mocks index module the setup files import (handlers, "One handler set per surface").
 
-1. Put the `setupWorker` file in the browser project's `setupFiles`, not the root `test.setupFiles`. Inline projects inherit root `setupFiles` (arrays concatenate), so a root entry also reaches node projects, where `msw/browser` does not resolve (its export map sets the `node` condition to `null`), and in the Vitest storybook project it starts a second worker next to `mswLoader`'s, which fails every story with the `WebSocket` error from step 2. A node project that must not inherit the root needs `extends: false` (`svelte-5:vitest`)
+1. Put the `setupWorker` file in the browser project's `setupFiles`, not the root `test.setupFiles`. Inline projects inherit root `setupFiles` (arrays concatenate), so a root entry also reaches node projects, where `msw/browser` does not resolve (its export map sets the `node` condition to `null`), and in the Vitest storybook project it starts a second worker alongside the Storybook addon’s worker, which fails every story with the `WebSocket` error from step 2. A node project that must not inherit the root needs `extends: false` (`svelte-5:vitest`)
 2. Start one worker per page: keep the promise that `start()` returns in a `globalThis` slot, and let `start()` create and start the worker. msw 3 throws on a second worker (`Failed to replace a global value at "WebSocket": already replaced.`), and a test that imports `worker` from the setup file evaluates it a second time. The full file and the reasons are in [msw-3](references/msw-3.md)
 
    ```ts

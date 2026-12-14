@@ -105,7 +105,7 @@ pnpm add -D @typescript/native-preview
 
 1. Check the package for a Storybook dependency and a `.storybook/` directory. If both are absent, use Storybook’s `storybook-init` or its [install guide](https://storybook.js.org/docs/get-started/install). For older installations or repairs use `storybook-upgrade` or the [migration guide](https://storybook.js.org/docs/11/releases/migration-guide).
 2. The `storybook-setup` automation excludes Svelte. Configure [SvelteKit](https://storybook.js.org/docs/get-started/frameworks/sveltekit) or [Svelte Vite](https://storybook.js.org/docs/get-started/frameworks/svelte-vite) manually. Include `svelte` in `stories`, preserving other extensions and MDX entries.
-3. On 11 remove `@storybook/addon-svelte-csf` from dependencies, addons and explicit prebundling. Import `defineMeta` from the configured framework (`@storybook/sveltekit` or `@storybook/svelte-vite`) or use the existing factory’s `preview.meta`. Only projects staying on 10 need the standalone addon and its import.
+3. Storybook 11 includes Svelte CSF. Import `defineMeta` from the configured framework (`@storybook/sveltekit` or `@storybook/svelte-vite`) or use the existing factory’s `preview.meta`. Keep `@storybook/addon-vitest` and the existing browser project. Check that a named Svelte story appears in Storybook and runs in that project.
 4. For browser tests follow [Vitest project setup](plugins/svelte-5/skills/storybook-vitest/references/config.md#setup-storybookaddon-vitest). Check the config layout and peers before installing. Match `@storybook/addon-vitest` to the Storybook version from `pnpm ls storybook`. Install the browser packages below and verify the Storybook project separately.
 
 ### Browser testing and API mocks

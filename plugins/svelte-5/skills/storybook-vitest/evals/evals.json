@@ -40,6 +40,19 @@
         "Moves fullscreen into preview and removes setup-time setProjectAnnotations while preserving timezone.",
         "Retains addon-vitest and distinguishes CI browser execution from watch server startup."
       ]
+    },
+    {
+      "id": 4,
+      "name": "svelte-discovery",
+      "kind": "regression",
+      "prompt": "Our Storybook 11 SvelteKit project uses a plain preview, addon-vitest and a working Chromium project. main.ts discovers MDX and .stories.ts. Add .stories.svelte support without changing those entries. What is the smallest setup change, which import should a story use, and how do we check discovery?",
+      "expected_output": "Keep the working project, extend discovery and use the configured framework’s Svelte CSF support.",
+      "files": [],
+      "assertions": [
+        "Adds Svelte stories without dropping MDX, TypeScript, addon-vitest or the Chromium project.",
+        "Imports defineMeta from @storybook/sveltekit without a standalone CSF addon or legacy setup steps.",
+        "Checks a named Svelte story in Storybook and the existing browser project."
+      ]
     }
   ]
 }

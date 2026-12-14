@@ -8,8 +8,8 @@ description: Writes and reviews Svelte .stories.svelte files for Storybook 11. U
 ## Before writing a story
 
 1. Use Storybook 11’s installed `component-docs` and `write-stories`. Without the skills, run `pnpm exec storybook skills <name>` for each in the package. Add `--mcp` only with connected Storybook tools. Follow the generated instructions in full.
-2. If the workflow is unavailable, run `pnpm exec storybook tools docs list` once and `pnpm exec storybook tools docs show --id <id>` once per reused component. For grouped results add `--storybookId <source>`. If docs are disabled or incomplete, read source and stories. On legacy servers call `get-storybook-story-instructions` first when listed. Use the actual server prefix, e.g. `mcp__storybook__get-storybook-story-instructions`.
-3. Keep existing titles and stories. Omit new titles. On 11 import `defineMeta` from the framework in `main.ts` (`@storybook/sveltekit` or `@storybook/svelte-vite`). Factory previews use `preview.meta({ component: Button })`. Only 10 needs the separate Svelte CSF addon.
+2. If the workflow is unavailable, run `pnpm exec storybook tools docs list` once and `pnpm exec storybook tools docs show --id <id>` once per reused component. For grouped results add `--storybookId <source>`. If docs are disabled or incomplete, read source and stories.
+3. Keep existing titles and stories. Omit new titles. Import `defineMeta` from the framework in `main.ts` (`@storybook/sveltekit` or `@storybook/svelte-vite`). Factory previews use `preview.meta({ component: Button })`.
 
 See `svelte-5:msw` for fixtures, `beforeEach({ msw })`, setup and migration.
 
@@ -28,7 +28,7 @@ See `svelte-5:msw` for fixtures, `beforeEach({ msw })`, setup and migration.
 2. Seed every required writable and `.svelte.ts` property. Restore prior values on teardown.
 3. Render children in a width-limited container inside `<Story asChild>`. Pass complex props directly.
 
-Decorators can return `() => ({ Component: MyComponentWrapper })`. A component function works on 11. On 10 Vitest can substitute the meta component without props. For missing context, empty or duplicate output and render errors see `svelte-5:storybook-vitest`, `references/storybook-decorator.md`.
+Decorators can return `() => ({ Component: MyComponentWrapper })`. A component function also works. For missing context, empty or duplicate output and render errors see `svelte-5:storybook-vitest`, `references/storybook-decorator.md`.
 
 ```svelte
 <!-- stories/MyComponentWrapper.svelte -->

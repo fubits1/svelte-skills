@@ -10,10 +10,10 @@ user-invocable: false
 ## How it works
 
 1. Follow Storybook 11’s `write-stories` and `test-stories` for authoring and selection. Without installed skills use `pnpm exec storybook skills <name>` or the [Vitest addon guide](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon). Keep Svelte CSF even in projects following JSX examples.
-2. For [setup and CI](references/config.md) and [addon options](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon#options) keep `@storybook/addon-vitest`. On 11 remove the standalone CSF addon. Move custom `setProjectAnnotations` entries to the preview and keep unrelated setup imports.
+2. For [setup and CI](references/config.md) and [addon options](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon#options) keep `@storybook/addon-vitest`. When migrating to 11, remove the standalone Svelte CSF addon from dependencies, addons and explicit prebundling. Move custom `setProjectAnnotations` entries to the preview and keep unrelated setup imports.
 3. `storybookTest` runs each selected story as a [portable story](https://storybook.js.org/docs/api/portable-stories/portable-stories-vitest) without a server. It mounts the component and runs [play](https://storybook.js.org/docs/writing-tests/interaction-testing) with [assertions](https://storybook.js.org/docs/writing-tests/interaction-testing#asserting-with-expect) when present.
 
-- Inspect Vitest’s **Unhandled Errors** even when a story passes. A child render error can leave the story green and fail the run. Check the last test and the `❯` source frames when the stack shows `in <unknown>`. Assert the rendered outcome in `play`. A console error alone need not fail the test. See [decorator errors](references/storybook-decorator.md) for the Storybook 10 argless fallback.
+- Inspect Vitest’s **Unhandled Errors** even when a story passes. A child render error can leave the story green and fail the run. Check the last test and the `❯` source frames when the stack shows `in <unknown>`. Assert the rendered outcome in `play`. A console error alone need not fail the test.
 - `--silent` hides the console output of every story. Separately, an AI agent's run with no reporter set in the config or the CLI uses Vitest's `minimal` reporter, which hides the output of passing stories even without `--silent`. `--silent=false` shows it (`references/config.md`)
 - To make logged errors fail a story, install the spy before the story renders (a spy created inside `play` misses errors logged during render):
   1. Declare `let errorSpy;` in `<script module>` (`let errorSpy: ReturnType<typeof spyOn>;` in `lang="ts"`)
@@ -79,7 +79,7 @@ For the test name in output use **`name`** on `<Story>` ([custom name FAQ](https
 
 ## `asChild`, decorators, and context
 
-1. Use `() => ({ Component: Wrapper })` for portable decorators. Storybook 11 also accepts a component function. See [decorator return form](references/storybook-decorator.md) for the Storybook 10 fallback.
+1. [Return a component function or `() => ({ Component: Wrapper })`](references/storybook-decorator.md#decorator-return-form). Use the object form for wrapper props.
 2. The CSF renderer sits inside the decorator in both Canvas and Vitest, so the wrapper can provide context with `setContext`.
 3. Use `asChild` for inline props and wrappers (`svelte-5:storybook` covers store setup and teardown). Decorators still apply. The children snippet gets no args, so pass spies directly to the child. Check it renders once with those props.
 

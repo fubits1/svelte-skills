@@ -151,7 +151,9 @@ Both interceptors matter for a `fetch` to an external origin from a universal `l
 
 ## SvelteKit + Storybook
 
-[Storybook 11](https://storybook.js.org/docs/get-started/frameworks/sveltekit) rejects `parameters.sveltekit_experimental`. On 10 use its `state.page` and `navigation` keys. On 11 import `page` from `$app/state` and navigation spies from `$app/navigation`. Mock HTTP separately.
+When migrating to [Storybook 11](https://storybook.js.org/docs/get-started/frameworks/sveltekit), move mocks from `parameters.sveltekit_experimental` into `beforeEach`. Storybook rejects the old parameter. Import `page` from `$app/state` and navigation spies from `$app/navigation`. Mock HTTP separately.
+
+Inline Docs stories share SvelteKit mocks. Teardown runs too late to isolate concurrent stories. To prevent `SvelteKitMocksSharedOnDocsPageError`, merge `parameters: { docs: { story: { inline: false } } }` into the affected file’s `defineMeta` or `preview.meta`. Each story then gets its own iframe.
 
 ```svelte
 <Story
@@ -165,7 +167,7 @@ Both interceptors matter for a `fetch` to an external origin from a universal `l
 />
 ```
 
-Import `http` and `HttpResponse` from `msw`. A handler runs too late for a token fetched at preview startup. If a preview hook seeds permissions, use its parameter and keep its cleanup. Check route, response and permissions in both story orders.
+Import `http` and `HttpResponse` from `msw`. A handler runs too late for a token fetched at preview startup. If a preview hook seeds permissions, use its parameter and keep its cleanup. Open Docs with both stories visible. Verify distinct route values and no isolation error. In Canvas, check route, response and permissions in both story orders.
 
 Stories do not run the route's `load`, so anything arriving as a `data` prop must be passed as an arg. MSW only covers `fetch` calls the component makes itself.
 

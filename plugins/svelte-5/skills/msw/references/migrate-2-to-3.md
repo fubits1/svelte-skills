@@ -34,7 +34,7 @@ msw is one dependency per project, so Storybook, Vitest browser tests and the de
 - [ ] Re-run pnpm exec msw init <dir> --save for every committed worker script: msw 3 has no postinstall that refreshes it
 - [ ] Tests that render same-origin iframes: add handlers for the framed URLs
 - [ ] Install msw 3.0.4 or later and regenerate the worker script: in Chromium an older worker stops intercepting after about five minutes on a long-lived page, so mocked requests reach the real network ([msw#2801](https://github.com/mswjs/msw/issues/2801))
-- [ ] Storybook: msw-storybook-addon 3 with your own setup function in mswLoader (section below)
+- [ ] Storybook: msw-storybook-addon 3 with addonMsw(setup) for factories or mswLoader(setup) for CSF 3 (section below)
 - [ ] SvelteKit on the pre-msw/vite @msw/sveltekit scaffold: replace its wiring (section below)
 - [ ] Companion packages: @mswjs/data to @msw/data (a different API: rewrite the data layer); @msw/source and @msw/playwright need a release whose msw peer names msw 3; so does @mswjs/socket.io-binding, and without one, mock the Socket.IO client module instead (handlers reference)
 ```
@@ -98,29 +98,19 @@ Drop `worker.stop()` rather than awaiting it: with `--isolate=false`, stopping t
 
 ## `msw-storybook-addon` 2 to 3
 
-Addon 3 runs on msw 3, but its built-in default setup passes `onUnhandledRequest`, which msw 3 ignores, and starts a worker without handlers; pass a setup function of your own (`mswLoader(setup)`, or `createPreviewAnnotations(setup)`, storybook reference) for `onUnhandledFrame` and the baseline.
+Keep the existing preview format. Addon 3 accepts MSW 2 and 3. If already on addon 3 with MSW 2, start at step 3. See the [addon migration guide](https://github.com/mswjs/msw-storybook-addon/blob/main/MIGRATION.md) and [Svelte codemod limits](storybook.md#svelte-codemod-limits).
 
-Already on addon 3 with msw 2:
+1. Upgrade to the latest addon 3 release. Check `pnpm exec msw-storybook-addon --help`. Early releases named the bin `msw-storybook-migrate`. Never run `npx msw-storybook-migrate` as that package has a different publisher.
+2. Run `pnpm exec msw-storybook-addon migrate --dry-run`, review the file list, then run without `--dry-run` and inspect the diff. Skip the suggested `storybook automigrate csf-factories`. Check for leftover `initialize`, `mswDecorator` and bare `mswLoader` references.
+3. In the async `setup` function, pass the defaults from `initialize(options, defaults)` to `setupWorker(...defaults)`, await `worker.start(options)` and return the worker. Move preview-level handlers there too. A generated preview `beforeEach` can shadow story overrides applied by the loader. Even a bare `initialize()` needs a custom setup for defaults or filtering. The codemod copies options verbatim. Check copied examples too. The default setup starts without handlers and uses MSW 2’s `onUnhandledRequest`. MSW 3 ignores it. Use [`onUnhandledFrame`](msw-3.md) and adapt any `(request, print)` callback.
+4. Match the preview, overrides and any explicit `optimizeDeps.include` or TypeScript `types` entries to the same API.
+   - **Factories** (`definePreview`, `preview.meta`). Use `import addonMsw from 'msw-storybook-addon'` and `definePreview({ addons: [addonMsw(setup)] })`. Keep other addons. Remove the CSF 3 loader and duplicate MSW registration in `.storybook/main.ts`. Use the root package for explicit entries. Factory annotations ignore `parameters.msw`.
+   - **Plain CSF 3**. Keep `'msw-storybook-addon'` in `.storybook/main.ts` addons. Use `mswLoader(setup)` from `msw-storybook-addon/csf3` in preview loaders. Addon 2 fails before tests run with `"./csf3" is not exported`. Use it for explicit entries too, or Vite can silently prebundle the unused root. This loader still applies legacy `parameters.msw`. For a switch to `createPreviewAnnotations(setup)`, follow [Preview annotations](storybook.md#preview-annotations).
+5. Inspect every `.stories.svelte` file (the codemod skips them), skipped JS/TS stories with existing hooks or unsupported parameter shapes, and generated overrides. Keep working hook conversions. For factories and custom annotations, move **every** legacy override into the story hook. Merge with existing hooks and preserve cleanup. Use `beforeEach={({ msw }) => { msw.use(handler) }}` for new Svelte overrides on either path. Addon 2 lacks `context.msw`.
+6. Open the override and a sibling using defaults in both orders. Assert each response and repeat after remount.
+7. For Node stories, addon 3 drops built-in support. Start `setupServer` in a custom setup function. Its return type expects a browser worker and needs a cast.
 
-- skip steps 1 to 3 below
-- from step 4, only add or rewrite the setup function passed to `mswLoader(...)`: `setupWorker(...baseline)` started with `onUnhandledFrame`, with any `preview.parameters.msw` or preview-level `beforeEach({ msw })` baseline moved into it
-
-From addon 2, in this order:
-
-1. Bump `msw-storybook-addon` to the latest 3.x and check that `pnpm exec msw-storybook-addon --help` runs: step 3 needs that bin, which the first 3.x releases named `msw-storybook-migrate`. The addon needs Storybook 9 or later
-2. Follow [MIGRATION.md](https://github.com/mswjs/msw-storybook-addon/blob/main/MIGRATION.md) for the API changes. Keep the existing preview format. Storybook 11 supports CSF 4 factories, but upgrading MSW does not require converting Svelte stories.
-3. Run its codemod (`pnpm exec msw-storybook-addon migrate`, `--dry-run` first), never `npx msw-storybook-migrate` as Storybook's MSW page shows: that npm package name belongs to an unrelated publisher. It rewrites `parameters.msw` in the preview and JS/TS stories to `beforeEach({ msw })` and does not touch `.stories.svelte` files (storybook reference), so a mixed project ends up with both forms:
-   - it also registers `msw-storybook-addon` in `addons` in `.storybook/main.*`: keep that on the `mswLoader()` path, remove it when you switch to `createPreviewAnnotations` (storybook reference)
-   - keep the rewritten story-level forms: both work on addon 3, and the `.stories.svelte` files the codemod does not reach keep their `parameters.msw` overrides (step 6)
-   - JS/TS stories it lists as skipped ("`beforeEach` already defined" or an unrecognised `parameters.msw` shape) keep `parameters.msw` too, which works on the `mswLoader()` path; move them by hand when you leave it
-   - move a rewritten preview-level baseline into the `setupWorker(...)` set from step 4: a preview `beforeEach` runs after `mswLoader` has applied each story's `parameters.msw`, so its handlers would shadow those overrides
-   - do not run the `storybook automigrate csf-factories` it suggests on exit
-4. Fix `preview.*` where the codemod did not, or check what it changed: `initialize` and `mswDecorator` are gone, and a bare `mswLoader` is no longer a loader. The baseline moves from the second argument of `initialize()` into `setupWorker(...)`. Write that setup with `onUnhandledFrame`: the addon's built-in default setup and the custom-setup examples in its README and MIGRATION.md pass `onUnhandledRequest`, which msw 3 ignores. The codemod copies `initialize()`'s first argument verbatim into `worker.start(...)`, so rename `onUnhandledRequest` there and rewrite a `(request, print)` callback; a bare `initialize()` becomes `mswLoader()` on the default setup, so add a setup function with your baseline
-5. Where `optimizeDeps.include` or `tsconfig` `types` list the addon, name `msw-storybook-addon/csf3` instead of the bare `msw-storybook-addon`; with addon 2 still installed, `/csf3` aborts the run before any test executes (`"./csf3" is not exported under the conditions [...]`). The old bare specifier on addon 3 passes with no warning and pre-bundles a module nothing imports, so no failing run reminds you to rename it
-6. Overrides in `.stories.svelte`: existing `parameters.msw` overrides keep working on the `mswLoader()` path, so leave them; write new ones as `beforeEach={({ msw }) => msw.use(...)}` (storybook reference), which works because addon 3's loader assigns `context.msw`, which addon 2's never did
-7. Node.js stories: addon 3 drops built-in Node.js support; start `setupServer` in a setup function of your own, with a type cast (the setup function is typed to return a browser worker)
-
-The preview change in step 4:
+Plain CSF 3 preview with MSW 3:
 
 ```diff
 -import { initialize, mswLoader } from "msw-storybook-addon";

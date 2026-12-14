@@ -39,6 +39,32 @@
         "Returns A for missing page and page 1, B for page 2 and gives examples.",
         "Provides an actionable browser unhandled API request check."
       ]
+    },
+    {
+      "id": 4,
+      "name": "docs-route",
+      "kind": "regression",
+      "prompt": "In Storybook 11 with SvelteKit, Default and Order render together on the OrderCard Docs page. Order sets page.params.id to \"42\" in beforeEach and returns a restore callback. Both pass separately in Canvas. Docs throws SvelteKitMocksSharedOnDocsPageError. Show the smallest file-local fix and how to verify it without losing the route mock or existing metadata.",
+      "expected_output": "Isolate the stories on this Docs page and verify both simultaneous rendering and ordinary Canvas navigation.",
+      "files": [],
+      "assertions": [
+        "Explains why restoring page.params at teardown cannot isolate concurrent renders.",
+        "Sets parameters.docs.story.inline to false at file scope, preserving the hook and other parameters.",
+        "Opens Docs with both stories present, checks their independent state and error absence, then checks Canvas switching."
+      ]
+    },
+    {
+      "id": 5,
+      "name": "factory-migration",
+      "kind": "regression",
+      "prompt": "A Storybook 11 SvelteKit package uses definePreview and preview.meta. Upgrade msw-storybook-addon 2 to 3 with MSW 3. The preview has initialize(options, defaults), one .stories.svelte file still uses parameters.msw, and another package uses a plain CSF 3 preview. What should the codemod and manual edits leave in each? How do we check that neither story loses its mocks?",
+      "expected_output": "Distinguish the two preview APIs, preserve worker defaults and replace unsupported legacy overrides in Svelte files.",
+      "files": [],
+      "assertions": [
+        "Uses the root addonMsw(setup) in the factory preview with worker defaults and onUnhandledFrame, without a CSF 3 loader there.",
+        "Manually moves the factory story override into beforeEach using msw.use because the codemod skips Svelte files.",
+        "Uses mswLoader(setup) from /csf3 for the plain preview, preserves supported overrides and checks the override and sibling defaults."
+      ]
     }
   ]
 }

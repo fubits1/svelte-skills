@@ -13,7 +13,7 @@ Check MSW and `msw-storybook-addon` separately. The [addon migration guide](http
 
 ## Setup order
 
-1. For a requested setup install `pnpm add -D msw msw-storybook-addon`. Addon 3 requires Storybook 9+ and accepts MSW 2 or 3. These examples use MSW 3. For SvelteKit 3 (Vite 8) or Vitest 5 use Storybook 10 or 11. Check `pnpm view @storybook/sveltekit@<version> peerDependencies.vite` and `pnpm view @storybook/addon-vitest@<version> peerDependencies.vitest`.
+1. For a requested setup install `pnpm add -D msw msw-storybook-addon`. These examples use Storybook 11, addon 3 and MSW 3. Check `pnpm view @storybook/sveltekit@<version> peerDependencies.vite` and `pnpm view @storybook/addon-vitest@<version> peerDependencies.vitest`.
 2. Keep the existing preview format. Use the loader below for plain CSF 3 or the [addon’s factory setup](https://github.com/mswjs/msw-storybook-addon#readme) with `addonMsw(setup)` for a factory preview. A network mock needs no story conversion. Include `".storybook/**/*.ts"` in the checking tsconfig. A bare `".storybook"` can miss the preview.
 3. Check `/mockServiceWorker.js` on Storybook’s origin. See “The worker script” in `SKILL.md` for dev, browser tests and static builds.
 4. Put defaults in `setupWorker` and overrides in each story’s `beforeEach`. A hook cannot intercept a request that already ran at preview import.

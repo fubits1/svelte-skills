@@ -6,12 +6,12 @@
       "name": "browser-save",
       "kind": "regression",
       "prompt": "Write a standalone Vitest 5 browser test for ProfileForm.svelte. Name starts at Ada. Save calls onSave(name) then shows Saved Grace in a status region. Prove a single correct submission after editing. We use vitest-browser-svelte and test:file <pattern>.",
-      "expected_output": "Render the real component, use accessible browser interactions and retry the visible result. Detect duplicate or stale callback calls.",
+      "expected_output": "Test a real edit and visible save, catching stale or duplicate calls.",
       "files": [],
       "assertions": [
-        "Renders ProfileForm with vitest-browser-svelte in browser mode.",
-        "Edits the field via an accessible locator and waits for Saved Grace in the status region.",
-        "Checks exactly one call with Grace and supplies the focused file command."
+        "Render ProfileForm in browser mode with vitest-browser-svelte.",
+        "Check Ada, edit via an accessible locator and wait for Saved Grace in the status region.",
+        "Assert one call with Grace and give the focused test command."
       ]
     },
     {

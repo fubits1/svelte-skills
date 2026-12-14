@@ -7,9 +7,9 @@ compatibility: "MSW 3 on Node 22.12+. SvelteKit 3 needs Node 22.17+ and TypeScri
 
 # MSW (Mock Service Worker)
 
-See the [MSW API](https://mswjs.io/docs) and [debugging runbook](https://mswjs.io/docs/runbook). MSW has no llms.txt. Its [Vitest guide](https://mswjs.io/guides/integrations/vitest) redirects Vite users to the [Vite guide](https://mswjs.io/guides/integrations/vite), which omits Vitest setup. Use the browser steps below.
+Use the [MSW API](https://mswjs.io/docs) and [debugging runbook](https://mswjs.io/docs/runbook). The [Vitest guide](https://mswjs.io/guides/integrations/vitest) points to [Vite](https://mswjs.io/guides/integrations/vite). Browser tests need the setup below.
 
-MSW intercepts HTTP while the component, `fetch`, `Request` and `Response` stay real. For modules use `vi.mock` (`svelte-5:testing-svelte`, Core Principles). For a one-off Playwright override use `page.route` (E2E below).
+Keep components, `fetch`, `Request` and `Response` real. Mock modules with `vi.mock` (`svelte-5:testing-svelte`) and one-off E2E requests with `page.route`.
 
 ## Three surfaces, three handler sets
 
@@ -63,13 +63,12 @@ The browser needs the worker script, `mockServiceWorker.js`, served from the app
 
 ## Storybook wiring for Svelte CSF
 
-For CSF 3, `mswLoader(setup)` from `msw-storybook-addon/csf3` resets to `setupWorker(...defaults)` before each story. Never put defaults in `preview.parameters.msw`. Existing story overrides work, but arrays and `{ handlers: [...] }` replace the preview value. Only named records merge by key.
-
-Create counters and handlers in each `<Story>`’s `beforeEach={({ msw }) => { ... }}` and call `msw.use(...)` there. Resetting handlers leaves module counters intact. Check **Reload story** in the same tab, then a sibling’s defaults. See [preview setup](references/storybook.md) and [Kit route mocks](references/sveltekit.md).
+Use Storybook 11’s `write-stories` for ordinary mocks. With addon 3 keep defaults in `setupWorker(...defaults)`. Create counters and handlers in each story’s `beforeEach={({ msw }) => { ... }}` and call `msw.use(...)` there. Check **Reload story** in the same tab, then a sibling’s defaults. See [preview setup](references/storybook.md) for legacy parameter precedence and [Kit route mocks](references/sveltekit.md) for permissions.
 
 ## Traps
 
-- msw 3 reads `onUnhandledFrame` and ignores `onUnhandledRequest`, so a leftover `onUnhandledRequest: 'error'` falls back to `'warn'`, with no message about the ignored key. TypeScript flags the old key in an object literal passed to `start()` or `listen()` in a file your tsconfig includes (on an `sv create` SvelteKit project, `.storybook/` and `tests/` are not), while an options object built elsewhere can carry it unflagged; JavaScript and `.svelte` files without type checks do not flag it. A custom callback takes `({ frame, defaults })`: `frame.protocol === 'http'` marks a request frame, `frame.data.request` holds the request, and `defaults.warn()` prints the default warning
+- MSW 3 ignores `onUnhandledRequest`, leaving the default warning. Type-check option literals in `.storybook/` and `tests/`. Separate options objects and unchecked files can hide the stale key. In `onUnhandledFrame({ frame, defaults })` check `frame.protocol === 'http'` before casting `frame.data` to `{ request: Request }` and `defaults.warn()` to warn.
+
 - `onUnhandledFrame: 'error'` fails no browser test: MSW logs the request and answers it with a 500 itself, so a component that handles the failure stays green. Record the request in a callback and assert in `afterEach`: [handlers](references/handlers.md)
 - The built-in `'warn'` and `'error'` skip every request whose path ends in a common file extension, `.json`, `.txt`, `.csv`, `.xml`, `.md` and `.pdf` included: an unmocked `GET /api/items.json` gets no warning and no 500 and reaches the network. Guard API paths by prefix instead ([handlers](references/handlers.md), list in [msw-3](references/msw-3.md))
 - Listing `msw/browser` but not `msw/experimental` in `optimizeDeps.include` loads two copies of msw's classes, so `frame instanceof HttpNetworkFrame` is `false` for every frame: once you list one msw entry point, list every one you import, or check `frame.protocol`. `svelte-5:storybook-vitest` owns `optimizeDeps` for the Vitest storybook project
@@ -103,7 +102,7 @@ One run of a browser or MSW suite can pass by chance, so clear the caches and ta
 - [migrate-2-to-3](references/migrate-2-to-3.md): read when upgrading a project from msw 2, together with msw-3: the checklist, what the codemod misses in `.svelte` files, the Vitest setup file, `msw-storybook-addon` 2 to 3, the old `@msw/sveltekit` scaffold
 - [msw-3](references/msw-3.md): read for msw 3 specifics: requirements, API facts that break older snippets, one worker per page, the `onUnhandledFrame` callback, `instanceof` and `optimizeDeps`, the worker script, navigations and iframes, companion package support
 - [handlers](references/handlers.md): read when writing or debugging handlers: per-surface sets, the catch-all failure signature, the unmocked-request guard for Vitest browser, query matching, import-safety, stateful factories, generated handlers and loaders
-- [storybook](references/storybook.md): read when wiring MSW into Storybook with Svelte CSF: the `preview.ts` loader, where the baseline lives, per-story overrides, choosing between `mswLoader()` and `createPreviewAnnotations` (the deprecation path, when to keep the addon out of `main.ts` `addons`), the addon codemod's blind spot for `.stories.svelte`
+- [storybook](references/storybook.md) covers the preview loader, annotations, per-story overrides and Svelte codemod limits.
 - [sveltekit](references/sveltekit.md): read on SvelteKit: the `@msw/sveltekit` add-on, what it generates and how to adjust it, HMR in dev, the production build check, the SSR interception blind spot, Storybook and Vitest on SvelteKit
 - `svelte-5:storybook-vitest`: owns `optimizeDeps` and the Vitest storybook project
 - `svelte-5:storybook`: story authoring, Svelte 4 store wrappers, Playwright verification

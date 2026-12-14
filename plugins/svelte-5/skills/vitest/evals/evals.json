@@ -19,12 +19,12 @@
       "name": "late-reload",
       "kind": "forward",
       "prompt": "Our full Storybook project aborts dynamic imports after Vite logs dependencies optimized: date-fns followed by a reload. The same file passes alone. main.ts lists ../src/**/*.stories.svelte. Show the smallest targeted config change and explain what evidence would distinguish a real fix from a lucky rerun.",
-      "expected_output": "Scope dependency optimization to the failing project and verify stable discovery, counts and absence of reloads across repeated full runs.",
+      "expected_output": "Prebundle date-fns only in Storybook. Verify stable full runs.",
       "files": [],
       "assertions": [
-        "Scopes the new dependency to Storybook optimizeDeps.include.",
-        "Uses root-relative entries if configuring the scan and verifies removal of the reload.",
-        "Checks repeated full suite counts and unhandled errors."
+        "Add date-fns to the Storybook project’s optimizeDeps.include.",
+        "Use root-relative scan entries if needed and verify no reloads.",
+        "Three full runs starting cold must have identical counts, setup times within ±30% and no unhandled errors."
       ]
     },
     {

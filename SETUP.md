@@ -101,25 +101,14 @@ pnpm add -D @typescript/native-preview
   - tsgo does not read `TSCONFIG_PATH`: type-check those TypeScript files with `pnpm exec tsgo --noEmit -p tsconfig.app.json` (`vite.config.ts`: `-p tsconfig.node.json`)
 - The tsgo, svelte-check and knip steps of `lint:file` fail only on output lines that name the linted files, and the svelte-check step of `lint:tests` only on lines that mention `.test.ts`; all four ignore the exit code. Without tsgo installed, the tsgo step of `lint:file` and the svelte-check steps of `lint:file` and `lint:tests` (with the default `--tsgo` flag) report `✓` while a type error goes unreported. Install every tool the scripts call before you trust a green run
 
-For Storybook testing, pick the case that fits (details: `svelte-5:storybook-vitest`, `references/config.md`, Setup):
+### Manual Storybook setup
 
-- SvelteKit project without Storybook and without a Vitest config (no `vitest.config.*` and no `test` block in `vite.config.ts`): `pnpm dlx sv@latest add storybook` runs Storybook's interactive installer; what it adds depends on the answers given there. Follow the four Setup A steps there (decide where `test` lives; run the command and check the addon, the storybook project and the peers; move `test` if agreed; finish as Setup B step 5: remove `extends: true`, install the browser packages if missing, check the Svelte CSF addon and run the storybook project)
-- Storybook already installed, an existing Vitest config, or outside SvelteKit, and not the `sv add vitest` layout below: follow the Setup B steps there (Gate question, Storybook install if missing via the [Storybook install docs](https://storybook.js.org/docs/get-started/install), peer check and the storybook project by hand, or, if you agree to it, `pnpm exec storybook add @storybook/addon-vitest` then the peer check; remove `extends: true`, install the browser packages if missing, check the Svelte CSF addon and run the storybook project)
-- An existing Storybook, when you would rather review each change than let `storybook add` edit the config: wire it by hand, below
+1. Check the package for a Storybook dependency and a `.storybook/` directory. If both are absent, use Storybook’s `storybook-init` or its [install guide](https://storybook.js.org/docs/get-started/install). For older installations or repairs use `storybook-upgrade` or the [migration guide](https://storybook.js.org/docs/11/releases/migration-guide).
+2. The `storybook-setup` automation excludes Svelte. Configure [SvelteKit](https://storybook.js.org/docs/get-started/frameworks/sveltekit) or [Svelte Vite](https://storybook.js.org/docs/get-started/frameworks/svelte-vite) manually. Include `svelte` in `stories`, preserving other extensions and MDX entries.
+3. On 11 remove `@storybook/addon-svelte-csf` from dependencies, addons and explicit prebundling. Import `defineMeta` from the configured framework (`@storybook/sveltekit` or `@storybook/svelte-vite`) or use the existing factory’s `preview.meta`. Only projects staying on 10 need the standalone addon and its import.
+4. For browser tests follow [Vitest project setup](plugins/svelte-5/skills/storybook-vitest/references/config.md#setup-storybookaddon-vitest). Check the config layout and peers before installing. Match `@storybook/addon-vitest` to the Storybook version from `pnpm ls storybook`. Install the browser packages below and verify the Storybook project separately.
 
-The `sv add vitest` layout is a `test` block in `vite.config.ts` with any project whose `extends` is that file's path (e.g. `extends: './vite.config.ts'`, as `sv add vitest` writes its `client` and/or `server` projects, unless renamed per the project-name bullet above). Adding Storybook to that layout is not covered here; the Isolation rule in `svelte-5:storybook-vitest` `references/config.md` warns about a `test` block in `vite.config.ts`.
-
-Wiring by hand needs two preconditions: an existing `vitest.config.*` with `test.projects`, and no `test` block in `vite.config.ts`. If either fails, wiring by hand is not covered here; a project outside the `sv add vitest` layout above that does not list the addon yet can follow Setup B instead (bullet 2 above), whose step 3 asks whether `storybook add` may edit the config. If both preconditions hold, install the addons:
-
-```bash
-pnpm ls storybook    # the installed Storybook version
-# each @storybook/addon-vitest release's storybook peer range starts at its own version
-pnpm add -D @storybook/addon-vitest@<that version> @storybook/addon-svelte-csf
-```
-
-Then run the peer check (`svelte-5:storybook-vitest`, `references/config.md`, Setup B step 4).
-
-Register `@storybook/addon-vitest` and `@storybook/addon-svelte-csf` in `.storybook/main.ts` `addons` if they are not listed, and, if the stories entry in `stories` lacks `svelte`, add it to its extensions, keeping the other entries (the `@storybook/addon-svelte-csf` README uses `'../src/**/*.stories.@(js|jsx|mjs|ts|tsx|svelte)'`). Then install the browser-testing packages below. To add the storybook project (`storybookTest()` with browser mode) to `vitest.config.*`, open `svelte-5:storybook-vitest`, `references/config.md`, Setup B step 3, second case. Follow it from sub-step 2, which adds the project; sub-step 3 checks that the root loads the Svelte plugin.
+### Browser testing and API mocks
 
 For browser testing (Vitest 5 needs Node 22.12+, 24 or 26+ and Vite ^6.4.0 || ^7.0.0 || ^8.0.0; SvelteKit 3 needs Node 22.17+; keep every `@vitest/*` package on the same version as `vitest`; `playwright` is a peer of `@vitest/browser-playwright`):
 
@@ -139,7 +128,9 @@ pnpm exec msw init public --save    # SvelteKit: pnpm exec msw init static --sav
 
 `msw init` writes `mockServiceWorker.js` into that directory and records it under `msw.workerDirectory` in `package.json`; commit the file. `storybook dev`, `storybook build` and Vitest browser projects without `msw()` (the storybook project included) pick it up from Vite's `publicDir`, so no `staticDirs` entry is needed (a worker script outside `publicDir`: `svelte-5:msw` skill). Vite's `publicDir` defaults to `public/`; `sveltekit()` sets it to `static/`. Re-run `msw init` after every msw upgrade: msw 3 does not refresh the file on install.
 
-After any of the three Storybook setups above (and the msw setup, if your stories use msw), run `pnpm test:storybook` as the `svelte-5:vitest` flake-hygiene reference describes.
+After setup, including any network mocks, run `pnpm test:storybook` as the `svelte-5:vitest` flake-hygiene reference describes.
+
+### Other tools
 
 For markdown linting:
 

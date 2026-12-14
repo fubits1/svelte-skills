@@ -7,35 +7,28 @@ description: Writes and reviews Svelte .stories.svelte files for Storybook 11. U
 
 ## Before writing a story
 
-1. In the package with Storybook 11, run `pnpm exec storybook skills component-docs --mcp` if docs are enabled, then `pnpm exec storybook skills write-stories --mcp`. Run each separately and read its full output. Without MCP omit both `--mcp` flags.
-2. If docs are disabled or omit the component, read the source. Otherwise follow `docs-list`, `docs-show` and `docs-show-story`. Without MCP run `pnpm exec storybook tools docs list`, then `pnpm exec storybook tools docs show --id <id>` with a returned ID.
-3. On legacy servers always call `get-storybook-story-instructions` before writing if listed. The prefix follows the server name, e.g. `mcp__storybook__get-storybook-story-instructions`.
-4. For a plain preview on 11 import `defineMeta` from `@storybook/sveltekit` or `@storybook/svelte-vite`. A factory uses `preview.meta({ component: Button })`. Keep existing stories and titles. Omit new titles so paths determine them. On 10 use the standalone Svelte CSF addon.
+1. Use Storybook 11’s installed `component-docs` and `write-stories`. Without the skills, run `pnpm exec storybook skills <name>` for each in the package. Add `--mcp` only with connected Storybook tools. Follow the generated instructions in full.
+2. If the workflow is unavailable, run `pnpm exec storybook tools docs list` once and `pnpm exec storybook tools docs show --id <id>` once per reused component. For grouped results add `--storybookId <source>`. If docs are disabled or incomplete, read source and stories. On legacy servers call `get-storybook-story-instructions` first when listed. Use the actual server prefix, e.g. `mcp__storybook__get-storybook-story-instructions`.
+3. Keep existing titles and stories. Omit new titles. On 11 import `defineMeta` from the framework in `main.ts` (`@storybook/sveltekit` or `@storybook/svelte-vite`). Factory previews use `preview.meta({ component: Button })`. Only 10 needs the separate Svelte CSF addon.
 
-For handlers, fixtures, `beforeEach({ msw })`, addon setup or MSW 2 to 3 migration, see `svelte-5:msw`.
+See `svelte-5:msw` for fixtures, `beforeEach({ msw })`, setup and migration.
 
 ## Browser checks
 
-1. Run project tests or the advertised `test-run`. After writing, always call the MCP preview tool if listed (`stories-preview` or `preview-stories`).
-2. Check the `storybook` script in `package.json` for `-p` or `--port`, e.g. `storybook dev -p 6006`. In Playwright MCP check `http://127.0.0.1:<port>`. If the script or port is missing, ask for the running URL.
-3. Reuse the server. If down, start `pnpm storybook --ci` in the background (no prompts or browser), wait for its `Local:` URL and stop only your process afterward. Without a script, ask the user to start it.
-4. Check every story in Playwright MCP using the preview links or sidebar. Compilation can succeed with an empty preview. For missing styles, trace imports from `App.svelte` or `src/routes/+layout.svelte` and from `.storybook/preview.ts`. If CSS left the shared SCSS chain, import it once in the preview or its stylesheet.
-5. For visible changes tell the user “Use the /ui-review skill to see the changed components in Storybook”.
+1. Run project tests or Storybook’s `test-stories`. Use the listed MCP preview tool (`stories-preview` or `preview-stories`) after writing. For visible changes confirm Storybook’s `ui-review` is installed before recommending it. Otherwise give a checked URL or a sidebar path such as `Button → Disabled`. CLI output alone does not establish skill availability.
+2. Reuse the server. For manual checks read `-p` or `--port` from the Storybook script (e.g. `storybook dev -p 6006`). Check `http://127.0.0.1:<port>` in Playwright MCP. Ask for the URL if missing. Without a script, ask the user to start it.
+3. For a temporary check with no server, start `pnpm storybook --ci` in the background. Wait for `Local:` and stop only your temporary process. Leave review servers running.
+4. Verify every story’s rendered content in Playwright MCP. Compilation can hide empty output. If CSS is missing, trace imports in `App.svelte`, `src/routes/+layout.svelte` and `.storybook/preview.ts`. Import styles removed from shared SCSS once in the preview or its stylesheet.
 
 ## Svelte 4 writable stores need wrapper components in stories
 
-A Svelte 4 `writable()` starts with its module default. A `$store` subscription updates later, but `get(store)` during initialization snapshots the current value once. Likewise a Svelte 5 template tracks module state in `.svelte.ts`, while a script copy such as `const v = state.v` stays fixed. Seed both before mounting the child. Restore shared values on teardown so reopening starts clean.
+`$store` and rune-backed template reads update. An initial `get(store)` or `const v = state.v` captures a snapshot.
 
-**Pattern:** Create a `<ComponentName>Wrapper.svelte` that:
+1. In a wrapper, call `setContext` before mounting the child.
+2. Seed every required writable and `.svelte.ts` property. Restore prior values on teardown.
+3. Render children in a width-limited container inside `<Story asChild>`. Pass complex props directly.
 
-1. Calls `setContext()` for any required Svelte contexts
-2. Calls `store.set()` with mock data for every Svelte 4
-   `writable()` store the component imports, and sets mock
-   values on the properties of any runes module state
-   (`.svelte.ts`) it reads
-3. Wraps children in a layout div with a fixed `max-width`, as in the example below
-
-Put the wrapper and inline props inside `<Story asChild>`. For decorators use `() => ({ Component: MyComponentWrapper })`. Storybook 11 also accepts a component function. On 10 a bare return can lose the wrapper in Vitest and render the meta component without props. For missing context, empty or duplicate content and render errors, see `svelte-5:storybook-vitest` (`references/storybook-decorator.md`).
+Decorators can return `() => ({ Component: MyComponentWrapper })`. A component function works on 11. On 10 Vitest can substitute the meta component without props. For missing context, empty or duplicate output and render errors see `svelte-5:storybook-vitest`, `references/storybook-decorator.md`.
 
 ```svelte
 <!-- stories/MyComponentWrapper.svelte -->
@@ -74,7 +67,8 @@ Put the wrapper and inline props inside `<Story asChild>`. For decorators use `(
 
 ## Callback payloads
 
-A no-op hides wrong types. For critical callbacks such as onChange, onSubmit and onSelect, capture arguments with a spy. In `play`, trigger the action and assert the exact payload and call count. See `svelte-5:storybook-vitest`, “.stories.svelte + play”.
+1. Spy on critical callbacks (`onChange`, `onSubmit`, `onSelect`). A no-op hides wrong types.
+2. In `play`, trigger the action and assert exact arguments and call count. See `svelte-5:storybook-vitest`, “`.stories.svelte` + `play`”.
 
 ## A story excluded from tests still needs a browser check
 

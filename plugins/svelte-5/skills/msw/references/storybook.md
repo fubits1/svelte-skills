@@ -1,35 +1,23 @@
 # Storybook wiring for Svelte CSF
 
-Use MSW 3 with `msw-storybook-addon` 3 (Storybook 9+). SvelteKit 3 requires Vite 8, outside the Kit framework’s Storybook 9 range. Storybook 10 first supports Vitest 5 in the addon. For 10 or 11 check the exact installed versions with `pnpm view @storybook/sveltekit@<version> peerDependencies.vite` and `pnpm view @storybook/addon-vitest@<version> peerDependencies.vitest`.
+Check MSW and `msw-storybook-addon` separately. The [addon migration guide](https://github.com/mswjs/msw-storybook-addon/blob/main/MIGRATION.md) covers addon APIs. [MSW’s start options](https://mswjs.io/docs/api/setup-worker/start) govern the worker.
 
 ## Contents
 
 - Setup order
-- Upstream sources that mislead a Svelte reader
 - The `preview.ts` loader
 - Where the baseline lives
 - Per-story overrides
-- Leaving the deprecated CSF 3 path
-- What the addon's codemod will not do for `.stories.svelte`
+- Preview annotations
+- Svelte codemod limits
 
 ## Setup order
 
-1. Install both packages: `pnpm add -D msw msw-storybook-addon`
-2. Register `mswLoader(setup)` in `.storybook/preview.ts`, with the baseline handlers in its `setupWorker(...)` (the `preview.ts` loader, where the baseline lives). The Storybook handler set comes from your mocks index (handlers reference, one handler set per surface). Add `".storybook/**/*.ts"` to the tsconfig `include` that your `check` script uses, or nothing in `preview.ts` is type-checked; a plain `".storybook"` entry matches no file
-3. Serve the worker script to Storybook: `msw()` in the Vite config serves `storybook dev` (open `/mockServiceWorker.js` on its origin to confirm); a built Storybook needs a committed file in Vite's `publicDir` (the worker-script bullets under the `preview.ts` loader)
-4. Override per story with `beforeEach={({ msw }) => msw.use(...)}` on `<Story>` (per-story overrides)
-5. Run `pnpm exec vitest run --project storybook --silent=false` (`storybook` being your storybook project's name; append a story file `<file>` to narrow it) and fix every unhandled-request warning, then take the three runs from the skill's Verify section
-
-## Upstream sources that mislead a Svelte reader
-
-- Storybook 11 supports both plain Svelte CSF 3 previews and CSF 4 factories. Keep a plain preview on the loader path below or use the preview annotations described here. A factory preview uses `preview.meta`. The separate Storybook 10 Svelte CSF addon lacks factory support. Do not run `storybook automigrate csf-factories` as part of an MSW upgrade.
-- The custom-setup examples in the addon's README and MIGRATION.md write `worker.start({ onUnhandledRequest: 'bypass' })` on a `setupWorker()` without handlers; msw 3 ignores that key, so write `onUnhandledFrame` and pass your baseline to `setupWorker(...)`
-- MIGRATION.md says the default setup "ignores common asset and Storybook-internal requests, so custom `onUnhandledRequest` functions written to silence those warnings are likely not needed anymore". On msw 3 that filter sits in the ignored `onUnhandledRequest` callback, so keep your own `onUnhandledFrame` filter (the `preview.ts` loader)
-- The README's "Global handlers" section puts shared handlers in a preview-level `beforeEach({ msw })`. On the `mswLoader()` path that `beforeEach` runs after the loader applies each story's `parameters.msw` and shadows every such override, so keep the baseline in `setupWorker(...)` (where the baseline lives)
-- The README asks for `msw@2.x` (Install) and `npx msw init ./public --save` (Generate the worker script): the addon's peer range is `msw >=2`, so msw 3 installs; on SvelteKit a committed worker script goes in `static/`, and with the `msw/vite` plugin `storybook dev` needs none (worker-script bullets under the `preview.ts` loader)
-- [Storybook's MSW page](https://storybook.js.org/docs/writing-stories/mocking-data-and-modules/mocking-network-requests) can show a different addon or msw major than you run, for example `graphql` imported from `msw`, which msw 3 exports only from `msw/graphql`; compare its imports with your installed majors before copying from it
-- Storybook's MSW page runs the addon codemod as `npx msw-storybook-migrate`. Do not run that: current 3.x releases ship the codemod as the `msw-storybook-addon` bin (the first 3.x releases named it `msw-storybook-migrate`, with no `migrate` subcommand), and without a local bin of that name `npx` fetches the npm package `msw-storybook-migrate`, which belongs to an unrelated publisher. Run `pnpm exec msw-storybook-addon migrate --dry-run` instead, which fails rather than fetching when the bin is missing
-- [msw's Storybook page](https://mswjs.io/guides/integrations/storybook) shows `addons: ['msw-storybook-addon']`, a bare `mswLoader()` (the default setup, no baseline), `npx msw init ./public --save` and `parameters.msw` overrides. Apply the same corrections as for the README: your own setup with the baseline and `onUnhandledFrame`, `static/` on SvelteKit, and `beforeEach` for new overrides
+1. For a requested setup install `pnpm add -D msw msw-storybook-addon`. Addon 3 requires Storybook 9+ and accepts MSW 2 or 3. These examples use MSW 3. For SvelteKit 3 (Vite 8) or Vitest 5 use Storybook 10 or 11. Check `pnpm view @storybook/sveltekit@<version> peerDependencies.vite` and `pnpm view @storybook/addon-vitest@<version> peerDependencies.vitest`.
+2. Keep the existing preview format. Use the loader below for plain CSF 3 or the [addon’s factory setup](https://github.com/mswjs/msw-storybook-addon#readme) with `addonMsw(setup)` for a factory preview. A network mock needs no story conversion. Include `".storybook/**/*.ts"` in the checking tsconfig. A bare `".storybook"` can miss the preview.
+3. Check `/mockServiceWorker.js` on Storybook’s origin. See “The worker script” in `SKILL.md` for dev, browser tests and static builds.
+4. Put defaults in `setupWorker` and overrides in each story’s `beforeEach`. A hook cannot intercept a request that already ran at preview import.
+5. Run `pnpm exec vitest run --project storybook --silent=false` with the project name and optionally a story file. Resolve every unhandled application request before the three runs in “Verify”.
 
 ## The `preview.ts` loader
 
@@ -50,11 +38,9 @@ export default {
 };
 ```
 
-Wire the loader like this:
+The addon’s default setup uses `quiet: true` and an MSW 2 `onUnhandledRequest` filter. The addon keeps `isCommonStorybookRequest` private. MSW 3 reads `onUnhandledFrame` instead. Use [the MSW 3 reference](msw-3.md) for callback types and `msw/graphql` imports. The [MSW integration guide](https://mswjs.io/guides/integrations/storybook) shows older parameter overrides. Check imports in [Storybook’s network examples](https://storybook.js.org/docs/writing-stories/mocking-data-and-modules/mocking-network-requests) against both installed majors.
 
-- Pass a setup function like this one: the addon's built-in default setup passes `onUnhandledRequest`, which msw 3 ignores
-- Keep `quiet: true` in it for the same console output: your setup replaces the default, which starts the worker with `quiet: true`
-- Filter Storybook's own requests in your own `onUnhandledFrame` callback (below). Under `storybook dev`, switching to a story in another file imports its `.stories.svelte` and `.svelte` modules after the worker has started, and they warn: msw's built-in strategy skips only common assets, which covers `.js` and `.html` paths but not `.svelte`. The default setup's filter lived in its ignored `onUnhandledRequest` callback, and the addon does not export it (`isCommonStorybookRequest`). In the Vitest storybook project none of Storybook's requests reach the callback
+If unhandled Storybook or Svelte module requests obscure API warnings, filter only known infrastructure. This callback replaces the default asset filter.
 
 ```ts
 import { isCommonAssetRequest } from "msw";
@@ -67,58 +53,41 @@ const storybookRequest =
 await worker.start({
   quiet: true,
   onUnhandledFrame({ frame, defaults }) {
-    // a WebSocket a story opened: Storybook's and Vite's own sockets open before the worker starts
     if (frame.protocol !== "http") return defaults.warn();
     const { request } = frame.data as { request: Request };
+    const path = new URL(request.url).pathname;
+    if (path.startsWith("/api/")) return defaults.warn();
     // a custom callback replaces msw's built-in asset skip
     if (isCommonAssetRequest(request)) return;
     // the pathname, so ?svelte&type=style&lang.css and ?t= queries still match
-    if (storybookRequest.test(new URL(request.url).pathname)) return;
+    if (storybookRequest.test(path)) return;
     defaults.warn();
   },
 });
 ```
 
-The addon's own pattern ends at `\.stories\.`, so component modules such as `/src/stories/Button.svelte` still warn; `|\.svelte$` covers them. Test it against the pathname: a component's `<style>` block loads as `/src/lib/Thing.svelte?svelte&type=style&lang.css`, which `\.svelte$` misses on the full URL. The `isCommonAssetRequest` check also silences API paths ending in `.json` and other common extensions (msw-3 reference, unhandled-frame item 4), so an unmocked `/api/items.json` does not warn here.
+Match the pathname so `Thing.svelte?svelte&type=style&lang.css` matches `\.svelte$`. The addon pattern alone misses component modules. `isCommonAssetRequest` can silence API paths such as `/api/items.json`. Check API prefixes before filtering assets when those paths matter. Keep warnings for unmocked WebSockets.
 
-The callback warns on every unhandled WebSocket frame, with no URL filter. Under `storybook dev`, Storybook's and Vite's own sockets open before `mswLoader` starts the worker, so they never reach the callback, and after a dev-server restart Vite reloads the page rather than reconnecting through the worker. An unmocked socket a story opens does reach it, and an early `return` for non-HTTP frames would let it connect with no warning.
-
-Around the `preview.ts` loader:
-
-- The worker script:
-  - a Vite config that loads the `msw/vite` plugin (as the `@msw/sveltekit` add-on sets up) serves it to a Vitest storybook project whose config loads or inherits that plugin
-  - the plugin also serves it to `storybook dev`: open `/mockServiceWorker.js` on its origin to confirm
-  - a `storybook build` never contains it from the plugin, which emits it only next to bundles that import `virtual:msw`
-  - for a built Storybook, when `storybook dev` does not serve it, or without the plugin, commit it (`pnpm exec msw init static --save` on SvelteKit, `public` on Vite). Storybook's Vite builder copies Vite's `publicDir`, so `storybook dev` serves the committed file and `storybook build` contains it without a `staticDirs` entry; add `staticDirs` in `.storybook/main.ts` only for a script outside `publicDir`
-- The Vitest storybook project serves a committed worker script from Vite's `publicDir` too, so set `publicDir` when the script lives outside `public/` ([addon-vitest FAQ](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon#how-do-i-ensure-my-tests-can-find-assets-in-the-public-directory)). On SvelteKit, `sveltekit()` already sets `publicDir` to its `files.assets` option (`static/` by default), so a Vitest storybook project that inherits it needs no setting
-- Listing the addon in `.storybook/main.ts` `addons` is harmless on this `mswLoader()` path: the loader sets `context.msw` before any `beforeEach` runs, and the addon's own annotations then step aside
-- Types: `msw-storybook-addon/csf3` types `parameters.msw`; every entry point types `context.msw` for `beforeEach({ msw })`, and `msw-storybook-addon/types` carries that alone. The addon README's "Types" section asks CSF 3.0 projects to add `msw-storybook-addon/csf3` to `compilerOptions.types`; a `.storybook/preview.ts` that imports `/csf3` already brings the `parameters.msw` types into the compilation, so the entry is needed only when the stories compile without it, for example when `tsconfig.json`'s `include` leaves out `.storybook/**/*.ts`, which SvelteKit's default `include` does (Setup order step 2 adds it). Without that `include` entry on SvelteKit, add `/csf3` next to `$app/types`, which SvelteKit requires in that array: `"types": ["$app/types", "msw-storybook-addon/csf3"]`
-- `svelte-5:storybook-vitest` owns `optimizeDeps` for the Vitest storybook project
-- Stories rendered in Node.js work through a setup function that starts `setupServer` instead (MIGRATION.md); the addon has no built-in Node.js support, and "The setup function is typed to return a browser worker, so the Node.js branch needs a type cast" (MIGRATION.md)
-- msw 3 intercepts navigations, so under `storybook dev` a tab showing a worker-controlled `iframe.html` that navigates to the manager URL warns `GET /?path=...`, and the manager's stories can stay on "loading". Open the manager URL in a new page, for example a new Playwright page, instead of navigating the preview tab to it
+- For a static build, commit the worker in Vite’s `publicDir` (`pnpm exec msw init static --save` on Kit, `public` on Vite). Use `staticDirs` only outside that directory. Check the [Vitest publicDir](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon#how-do-i-ensure-my-tests-can-find-assets-in-the-public-directory) too. Kit inherits `files.assets` through `sveltekit()`.
+- Importing `msw-storybook-addon/csf3` supplies types for `parameters.msw` and `context.msw`. If stories compile separately, include `"types": ["$app/types", "msw-storybook-addon/csf3"]` on Kit. For context alone use `msw-storybook-addon/types`.
+- Node rendering requires custom `setupServer` wiring and a type cast for the worker return type. See the migration guide.
+- If navigating a controlled `iframe.html` tab to the manager logs `GET /?path=...` and hangs on loading, open the manager in a new page.
 
 ## Where the baseline lives
 
-Baseline handlers go in `setupWorker(...)`, never in `preview.parameters.msw`, where the README's CSF 3 example puts them:
-
-- `mswLoader` runs the setup function once and caches the worker
-- Before each story it calls `resetHandlers()`, which restores the `setupWorker` baseline, then `worker.use(...)` with the story's `parameters.msw`, so story handlers sit in front of the baseline
-- Storybook's `combineParameters` overwrites arrays and deep-merges only plain objects. A story that declares `msw: [...]` or `msw: { handlers: [...] }` drops a project-level `parameters.msw` with no warning, and only for the stories that override something. The exception is the addon's named-Record form, `msw: { handlers: { auth: [...], feed: [...] } }`, a plain object that merges by key, so project-level groups survive unless a key collides
+1. `mswLoader` caches the worker. Before each story it calls [resetHandlers()](https://mswjs.io/docs/api/setup-worker/reset-handlers) to restore the `setupWorker(...storybookHandlers)` defaults.
+2. It prepends legacy `parameters.msw` handlers using `worker.use`. Storybook’s `combineParameters` replaces arrays, including `{ handlers: [...] }`, so preview parameters can disappear. Named records such as `{ handlers: { auth: [...], feed: [...] } }` merge by key.
+3. Preview, meta and story hooks run after loaders. A preview hook that prepends defaults can shadow the story’s legacy overrides. Keep defaults in the worker.
 
 ## Per-story overrides
 
-Write new overrides with `beforeEach({ msw })`: MIGRATION.md deprecates `parameters.msw` in its favour, and `createPreviewAnnotations` reads only `beforeEach`. Existing `parameters.msw` overrides keep working on the `mswLoader()` path, so leave them until you switch paths.
+On addon 3 use `beforeEach={({ msw }) => { msw.use(...) }}`. Create stateful handlers and counters inside that hook. Resetting handlers cannot rewind a module variable. Repeat the interaction with **Reload story** in the same tab, then check a sibling against its defaults.
 
-- For `<Story parameters={{ msw: { handlers: [...] } }}>`, the addon's MIGRATION.md deprecates both `parameters.msw` and the CSF 3 loader. It says the parameter "keeps working in v3 in CSF 3.0 setups only". Only `mswLoader()` reads it. The runtime warning concerns the loader when `parameters.csfFactory === true`. The parameter itself triggers no warning.
-- `beforeEach={({ msw }) => msw.use(...)}` on `<Story>`: `mswLoader()` runs during `loaders`, before meta and story `beforeEach`, so `context.msw` is set there
+## Preview annotations
 
-## Leaving the deprecated CSF 3 path
+Addon 3 still reads deprecated `parameters.msw` on the CSF 3 loader path. The loader warns for `csfFactory`, never for `parameters.msw` alone. Keep it until every legacy and generated override has a replacement. Annotations ignore those parameters and reset handlers on cleanup. Migrate every override, including [loader-generated handlers](handlers.md), before upgrading beyond addon 3. The migration guide schedules loader removal for the next major. Skip unrelated `storybook automigrate csf-factories` suggestions.
 
-MIGRATION.md: "The loader API is deprecated and will be removed in the next major release." The addon's own `mswLoader` JSDoc is narrower: "This is the supported integration for CSF 3.0 projects", deprecated "when using CSF Next", and its runtime warning fires only for CSF Next. `createPreviewAnnotations` is the path off the loader either way. `createPreviewAnnotations` from `msw-storybook-addon/preview` returns plain project annotations: a `beforeEach` that assigns `context.msw` and resets handlers after each story. It needs no `definePreview` and no deprecated API, and it spreads straight into a CSF 3 preview default export.
-
-Baseline handlers, `beforeEach({ msw })` overrides and the per-story reset all work on it. It ignores `parameters.msw` without a warning, so adopting it without rewriting your stories drops every existing override with no error, and a loader that generates handlers into `parameters.msw` stops applying them (handlers reference). The full switch:
-
-1. `preview.ts` spreads `createPreviewAnnotations(setup)` instead of registering `mswLoader()`. The spread brings a `beforeEach`, so a preview that already defines `beforeEach` loses one of the two, depending on which comes later. Pass both as an array instead, the addon's first, so yours sees `context.msw`. `createPreviewAnnotations` types its `beforeEach` as a hook, an array or `undefined`, so flatten it into the array:
+1. For a plain preview switching to annotations, replace `mswLoader()` with `createPreviewAnnotations(setup)` from `msw-storybook-addon/preview`. If the preview already has a hook, run the addon first. Spreading two `beforeEach` properties loses one. Flatten the optional hook or array:
 
    ```ts
    // @storybook/sveltekit on SvelteKit, @storybook/svelte-vite otherwise
@@ -139,16 +108,12 @@ Baseline handlers, `beforeEach({ msw })` overrides and the per-story reset all w
    export default preview;
    ```
 
-2. every per-story override becomes `beforeEach={({ msw }) => msw.use(...)}` on `<Story>`
-3. If a cold run optimizes `msw-storybook-addon/preview` mid-test and reloads with `Vitest failed to find the current suite`, add that exact import to the Storybook project's `optimizeDeps.include`. For the loader path check `msw-storybook-addon/csf3` instead. Neither is guaranteed. See `svelte-5:storybook-vitest` and the [Vitest addon guide](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon).
-4. remove the addon from `addons` in `.storybook/main.ts`, although the README's CSF 3 setup lists it there and the addon's codemod adds it
+2. Register each story’s overrides through `beforeEach({ msw })`.
+3. If optimization triggers `Vitest failed to find the current suite`, check the exact late import (`msw-storybook-addon/preview` or `msw-storybook-addon/csf3`) and add only the confirmed entry to the Storybook project’s `optimizeDeps.include`. Repeat the cold run. See `svelte-5:storybook-vitest` and the [Vitest addon guide](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon).
+4. Avoid competing registrations. Remove the default addon from `.storybook/main.ts` when supplying custom annotations. Both use a shared worker and skip setup when `context.msw` exists. With the loader, that field is already set before the hooks run.
 
-Step 4 matters on this path: a listed addon brings its own preview annotations, `createPreviewAnnotations()` with the default setup and a worker without handlers. Its `beforeEach` and yours share one module-level worker and return early once `context.msw` is set, so whichever runs first decides the worker, and your setup with the baseline handlers may never run.
+## Svelte codemod limits
 
-Staying on `mswLoader()` with `parameters.msw` is the smaller diff and works on addon 3; switch before the addon's next major.
-
-## What the addon's codemod will not do for `.stories.svelte`
-
-The addon's codemod (`pnpm exec msw-storybook-addon migrate`) keeps `mswLoader()` in the preview but rewrites `parameters.msw` in JS/TS stories, and at preview level, to `beforeEach({ msw })`. Its default glob is `**/*.{stories,story}.{js,jsx,ts,tsx,mjs,mjsx,mts,mtsx}`, with no `.svelte`; `--help` prints it, and `--dry-run` previews a run.
-
-On a Svelte-only project it migrates the config and reports `No story files matched glob`. Adding `.svelte` to `--glob` hides the failure: the file matches, the JS/TS AST pass cannot parse Svelte markup, and the transform swallows the failure and returns no change, so the run counts the file as `already up to date` with no error and no entry in the skipped-stories report. A silent run there means the file was not migrated, and the `.stories.svelte` files stay on `parameters.msw`.
+1. Inspect the installed bin. Use `pnpm exec msw-storybook-addon migrate --dry-run` when available. Avoid `npx msw-storybook-migrate`, which can fetch a different package.
+2. Review preview and JS/TS changes. The default `**/*.{stories,story}.{js,jsx,ts,tsx,mjs,mjsx,mts,mtsx}` glob omits Svelte. A config change alongside `No story files matched glob` leaves Svelte stories untouched.
+3. Inspect each `.stories.svelte` file yourself. Extending `--glob` does not add a Svelte parser. Check the diff even for files reported as `already up to date`. Follow the [migration checklist](migrate-2-to-3.md).

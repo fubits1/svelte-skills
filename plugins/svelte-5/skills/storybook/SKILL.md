@@ -25,7 +25,7 @@ See `svelte-5:msw` for fixtures, `beforeEach({ msw })`, setup and migration.
 `$store` and rune-backed template reads update. An initial `get(store)` or `const v = state.v` captures a snapshot.
 
 1. In a wrapper, call `setContext` before mounting the child.
-2. Seed every required writable and `.svelte.ts` property. Restore prior values on teardown.
+2. Seed every required writable and `.svelte.ts` property. Restore prior values on teardown. When inline Docs stories write to the same store, one wrapper’s teardown can overwrite another’s state. In that case, set `parameters.docs.story.inline` to `false` in the affected file’s `defineMeta` to isolate the stories in iframes. [Docs controls](https://storybook.js.org/docs/api/doc-blocks/doc-block-story#inline) won’t update those frames.
 3. Render children in a width-limited container inside `<Story asChild>`. Pass complex props directly.
 
 Decorators can return `() => ({ Component: MyComponentWrapper })`. A component function also works. For missing context, empty or duplicate output and render errors see `svelte-5:storybook-vitest`, `references/storybook-decorator.md`.

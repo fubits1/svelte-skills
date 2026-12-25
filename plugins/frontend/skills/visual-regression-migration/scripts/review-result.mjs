@@ -1,7 +1,17 @@
+export function reviewPictures(pair) {
+	const pictures = []
+	for (const [phase, group] of [[pair.phase ?? 'final', pair], ['final', pair.final]]) {
+		if (!group) continue
+		pictures.push({ label: phase + ' main', image: group })
+		for (const [role, image] of Object.entries(group.companions ?? {})) {
+			pictures.push({ label: phase + ' ' + role, image })
+		}
+	}
+	return pictures
+}
+
 export function additionalImages(pair) {
-	const images = Object.values(pair.companions ?? {})
-	if (pair.final) images.push(pair.final, ...Object.values(pair.final.companions ?? {}))
-	return images
+	return reviewPictures(pair).slice(1).map(({ image }) => image)
 }
 
 export function identicalAdditionalImages(pair) {
@@ -9,6 +19,7 @@ export function identicalAdditionalImages(pair) {
 }
 
 export function reviewPassed(pair, category, allowThreshold = false) {
+	if (pair.captureStatus === 'attachment verification failed') return false
 	if (category === 'accepted by owner') return true
 	if (category === 'acceptance stale' || !identicalAdditionalImages(pair)) return false
 	return (pair.scoredPassed ?? pair.passed) === true && (pair.differing === 0 || allowThreshold === true)

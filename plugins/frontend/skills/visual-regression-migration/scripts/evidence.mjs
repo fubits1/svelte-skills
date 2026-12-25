@@ -136,43 +136,22 @@ export function verifiedAccess(entry, { access }) {
     access?.account?.user === entry.account.user &&
     access.account.tenant === entry.account.tenant &&
     Array.isArray(access.effectiveGrants) &&
-    access.effectiveGrants.includes("permission-logged-in") &&
+    access.authenticated === true &&
     access.effectiveGrants.includes(entry.protected.grant) &&
     access.visibleMarker === entry.protected.marker
   );
 }
 
-export async function probeAccount(context, origin, entry) {
-  const response = await context.request.get(origin + "/api/session", {
-    maxRedirects: 0,
-  });
-  try {
-    assert(response.ok(), "Account probe failed");
-    const body = await response.json();
-    assert(
-      body.success && typeof body.token === "string",
-      "Missing authenticated session",
-    );
-    let claims;
-    try {
-      claims = JSON.parse(Buffer.from(body.token.split(".")[1], "base64url"));
-    } catch {
-      throw new Error("Invalid account token");
-    }
-    const account = {
-      user: Number(claims.actinguid || claims.uid),
-      tenant: Number(claims.actingtid || claims.tid),
-    };
-    assert.deepEqual(account, entry.account, "Unexpected effective account");
-    assert(
-      Array.isArray(claims.perms) &&
-        claims.perms.every((grant) => typeof grant === "string") &&
-        claims.perms.includes("permission-logged-in") &&
-        claims.perms.includes(entry.protected.grant),
-      "Missing effective grant",
-    );
-    return { account, effectiveGrants: claims.perms };
-  } finally {
-    await response.dispose();
-  }
+export async function probeAccount(context, origin, entry, readAccount) {
+  assert.equal(typeof readAccount, "function", "Export readAccount(context, origin) from LIVE_READS_MODULE");
+  const { authenticated, account, effectiveGrants } = await readAccount(context, origin);
+  assert.equal(authenticated, true, "Missing authenticated session");
+  assert.deepEqual(account, entry.account, "Unexpected effective account");
+  assert(
+    Array.isArray(effectiveGrants) &&
+      effectiveGrants.every((grant) => typeof grant === "string") &&
+      effectiveGrants.includes(entry.protected.grant),
+    "Missing effective grant",
+  );
+  return { authenticated, account, effectiveGrants };
 }

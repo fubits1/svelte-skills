@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { registerHooks } from "node:module";
 import { join } from "node:path";
 import { test } from "node:test";
 import { bindingFor } from "./acceptance.mjs";
@@ -60,6 +61,103 @@ function check(row, decision, pass, category) {
   );
   assert.equal(stats.categories.sample, category);
 }
+
+test("review config binds story geometry before freezing and checks companion files", async (t) => {
+  const row = {
+    ...companionPair,
+    reason: "Missing or different target position inside the story crop",
+    phase: "final",
+    baseTree: "test-tree",
+    candidateTree: "test-tree",
+  };
+  const original = process.env;
+  process.env = {
+    ...original,
+    VITEST: "true",
+    VRT_REPORT: import.meta.filename,
+    VRT_REVIEW_KEYS: "review.json",
+  };
+  let keys = ["sample"];
+  let missing = false;
+  const pairs = [row];
+  const decisions = { sample: fullDecision };
+  globalThis.__reviewEvidence = {
+    readJson: (path) =>
+      path === "review.json"
+        ? keys
+        : { proofVersion: 3, pairs: structuredClone(pairs) },
+    freezeAttachments: ([image]) => {
+      if (missing && image.path.endsWith("changed.png")) {
+        throw new Error("Missing viewport");
+      }
+
+      return [{ ...image, path: "/verified/" + image.hash + ".png" }];
+    },
+    acceptedPairs: () => decisions,
+    componentCoverage: () => [],
+  };
+  const stubs = new Map([
+    ["vitest/config", "export const defineConfig = fn => fn"],
+    ["@vitest/browser-playwright", "export const playwright = () => ({})"],
+    [
+      "./coverage.mjs",
+      "export const { acceptedPairs, componentCoverage } = globalThis.__reviewEvidence",
+    ],
+    [
+      "./evidence.mjs",
+      "export const { readJson, freezeAttachments } = globalThis.__reviewEvidence",
+    ],
+  ]);
+  const hooks = registerHooks({
+    resolve(specifier, context, next) {
+      if (
+        context.parentURL?.endsWith("vitest.compare.config.mjs") &&
+        stubs.has(specifier)
+      ) {
+        return {
+          url: "data:text/javascript," + encodeURIComponent(stubs.get(specifier)),
+          shortCircuit: true,
+        };
+      }
+      return next(specifier, context);
+    },
+  });
+  t.after(() => {
+    hooks.deregister();
+    delete globalThis.__reviewEvidence;
+    process.env = original;
+  });
+  const { default: configure } = await import("./vitest.compare.config.mjs");
+  const { test: options } = await configure();
+  const report = options.provide.visualReport;
+  assert.deepEqual(options.tags.map(({ name }) => name), ["review"]);
+  assert.deepEqual(report.reviewKeys, ["sample"]);
+  assert.equal(report.categories.sample, "accepted by owner");
+  assert.match(
+    report.pairs[0].companions.viewport.attachments[1].path,
+    /^\/verified\//,
+  );
+  missing = true;
+  const stale = (await configure()).test.provide.visualReport;
+  assert.equal(stale.categories.sample, "acceptance stale");
+  assert.equal(stale.passed, 0);
+  assert.deepEqual(stale.pairs[0].unavailableAttachments, [
+    "final viewport actual",
+  ]);
+  delete decisions.sample;
+  const intact = { key: "intact", passed: true, differing: 0 };
+  pairs.push(intact);
+  Object.assign(row, { passed: true, differing: 0, reason: undefined });
+  row.companions = { viewport: { ...viewport, differing: 0 } };
+  keys = ["intact"];
+  const partial = (await configure()).test.provide.visualReport;
+  assert.deepEqual(partial.reviewKeys, keys);
+  assert.deepEqual(partial.pairs.map((item) => item.passed), [false, true]);
+  assert.deepEqual(partial.pairs[0].unavailableAttachments, ["final viewport actual"]);
+  assert.equal(partial.pairs[0].captureStatus, "attachment verification failed");
+  keys = ["unknown"];
+  await assert.rejects(configure(), /Unknown review key/);
+});
 
 test("owner can bind a shifted story target only with measured targets on both sides", () => {
   const row = {

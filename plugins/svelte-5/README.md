@@ -24,7 +24,7 @@ Install these first. As of Claude Code v2.1.275, `/plugin install <name> --marke
   /plugin install svelte --marketplace sveltejs/ai-tools
   ```
 
-- **`frontend` plugin**: skills in this plugin reference `frontend:validate`, `frontend:code-style`, and others. `frontend` needs the Playwright MCP server. Add it from your shell, then install `frontend`:
+- **`frontend` plugin**: skills in this plugin reference `frontend:validate`, `frontend:code-style`, and others. `frontend:browser` selects the browser for interactive checks. Playwright MCP is optional. To add it before installing `frontend`, run
 
   ```bash
   claude mcp add playwright -- npx @playwright/mcp@latest

@@ -63,9 +63,6 @@ export function readSeedAnswers(directory, filename, origin) {
   return seed.answers;
 }
 
-const notificationPollKey = digest(
-  JSON.stringify(["GET", "/api/poll", digest("")]),
-);
 function comparablePoll(answer) {
   const headers = Object.fromEntries(
     Object.entries(answer.headers ?? {}).filter(
@@ -77,7 +74,7 @@ function comparablePoll(answer) {
 
 const livePostPaths = new Set();
 
-function redactAnswer(answer, key) {
+function redactAnswer(answer, key, notificationPollKey) {
   const { headers, body } = redactFixture(answer);
   if (key === notificationPollKey) delete headers.date;
   return { ...answer, headers, body };
@@ -456,6 +453,9 @@ export async function installFixtures(
   } else {
     assert.equal(typeof mayForward, "function", "Supply a live-read predicate");
   }
+  const notificationPollKey = options.repeatableGetPath
+    ? digest(JSON.stringify(["GET", options.repeatableGetPath, digest("")]))
+    : undefined;
   const dataEntries = () => Object.entries(records);
   const seeds = new Map();
   const requiredByKey = new Map();
@@ -468,7 +468,7 @@ export async function installFixtures(
   if (recording && !story) {
     for (const [key, answers] of dataEntries()) {
       if (requiredByKey.has(key)) {
-        records[key] = answers.map((answer) => redactAnswer(answer, key));
+        records[key] = answers.map((answer) => redactAnswer(answer, key, notificationPollKey));
         continue;
       }
       seeds.set(key, answers);
@@ -604,7 +604,7 @@ export async function installFixtures(
     lastActivity = Date.now();
     try {
       const seed = seeds.get(key)?.[index];
-      if (seed) (records[key] ??= [])[index] = redactAnswer(seed, key);
+      if (seed) (records[key] ??= [])[index] = redactAnswer(seed, key, notificationPollKey);
       if (recording && !requiredByKey.has(key) && !records[key]?.[index]) {
         const livePost =
           !story && method === "POST" && livePostPaths.has(url.pathname);
@@ -630,6 +630,7 @@ export async function installFixtures(
             body: body.toString("base64"),
           },
           key,
+          notificationPollKey,
         );
       }
       const answer =

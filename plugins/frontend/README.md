@@ -20,7 +20,7 @@ Install these first. As of Claude Code v2.1.275, `/plugin install <name> --marke
   /plugin install agent --marketplace fubits1/ronin-skills
   ```
 
-- **Playwright MCP**: browser verification and screenshot workflows need it. Add it from your shell:
+- **Browser access** depends on the [visual check](skills/browser/references/browser.md). Playwright MCP is optional. To add it, run
 
   ```bash
   claude mcp add playwright -- npx @playwright/mcp@latest
@@ -55,7 +55,7 @@ For Svelte work, install the `svelte-5` plugin from this marketplace after this 
 | Skill | Purpose |
 | --- | --- |
 | `validate-file` | Per-file validation loop (lint, test, autofixer) |
-| `pixel-perfect` | Mandatory measurement workflow for CSS/HTML changes |
+| `pixel-perfect` | Measure CSS and HTML layout before and after changes |
 | `editing` | File editing discipline (types, refactoring); requires `code-style` and `comments` |
 | `comments` | Which comments survive, comment format, protected comments; requires `deslop` |
 | `code-style` | Variable naming, brace style, HTML data attributes; requires `code-style-css` when CSS is involved and `svelte-5:code-style-svelte` when Svelte is |
@@ -64,10 +64,11 @@ For Svelte work, install the `svelte-5` plugin from this marketplace after this 
 | `css-subgrid` | Subgrid pattern for card grids (icon/title/CTA alignment) |
 | `js-config` | ESLint/Prettier/Stylelint/Svelte+Vite+Astro config decisions |
 | `validate` | Validation discipline (testing, baselines, browser checks) |
-| `playwright` | Playwright MCP usage (screenshots, measurements) |
+| `browser` | Inspect live pages, capture screenshots and diagnose layout across browsers |
+| `playwright` | Deprecated. Use `frontend:browser`. |
 | `web-design-guidelines` | Routes UI, a11y, performance and design work to maintained guideline sources; UI copy rules |
 | `migration` | Framework-agnostic migration phases and baseline capture |
-| `visual-regression-migration` | Prove a CSS, component or dependency change keeps the UI's appearance: record fixtures, capture both trees, score every pair |
+| `visual-regression-migration` | Compare before/after screenshots or score a suite of stories and app states |
 
 ## Template Scripts
 

@@ -1,10 +1,10 @@
 # Capture manifest
 
-Plan stories, routes and ordered states from the [inventory](scripts.md#prepare-the-trees-and-inventory) and save the versioned JSON with the migration. The planner rejects extra fields, so record in the run notes anything the schema cannot hold, such as the target paths and reasons for entries you add beyond the source diff.
+For the optional bundled runner, plan stories, routes and ordered states from the [inventory](scripts.md#prepare-the-trees-and-inventory) and save the versioned JSON with the migration. The planner rejects extra fields, so record in the run notes anything the schema cannot hold, such as the target paths and reasons for entries you add beyond the source diff.
 
 ## Choose screen widths
 
-The owner sets the widths and media per run, recorded once in the top-level `widths` (CSS pixels) and `print` (which entries also get a print-media capture). The skill hard-codes no widths, so ask when they are not given. An entry or pilot may select a subset.
+The owner sets the widths and media per run, recorded once in the top-level `widths` (CSS pixels) and `print` (which entries also get a print-media capture). Use requested widths or the project's agreed matrix. Include both sides of affected breakpoints where applicable. Ask only if a material coverage choice remains unresolved. An entry or pilot may select a subset.
 
 Exclude logic-only exports before freezing the schedule and record why each has no visual case. The planner recognizes the `logic-only` tag. For untagged stories, select only visual exports.
 
@@ -27,7 +27,7 @@ For a list editor, schedule add and edit as two entries, because both can open t
 
 Inspect the component's grant checks, tenant feature flags and story setup for branches that change the visible state. Give each permission or tenant-feature state its own stable entry ID, expected marker and identity or story fixture, including the expected controls for restricted users. List each key against its component in the coverage inventory with its pair or a specific missing-witness reason.
 
-For a protected case, select the account in an isolated session with GET requests to the application's tenant-select endpoint and then its user-select endpoint, and verify the identity, tenant-feature claim and grants via GET to its session-introspection endpoint ([account checks](lessons.md#stories-and-account-variants)).
+For protected cases, use the app's authorized test session in isolation. Some apps select a tenant and then a user before session introspection. Verify the actual contract and [account checks](lessons.md#stories-and-account-variants). A GET can change identity. Do not infer permission from its method. Check [live replay requirements](scripts.md#run-the-scripts-from-a-copy) first.
 
 ## Fields
 
@@ -39,7 +39,7 @@ For a protected case, select the account in an isolated session with GET request
 - `widths`. A selection from the run's top-level `widths`.
 - `print`. `true` adds a print-media capture when the run's `print` setting allows it.
 - `auth`. `anonymous` or `authenticated`, with the same test identity, permissions and stored preferences on both trees.
-- `protected`. For a grant-gated route or state, the scheduled grant and a selector unique to successful page content, for example `{"grant":"viewReports","marker":"[data-ready]"}`. The scorer requires them in each sidecar's `access.effectiveGrants` and `access.visibleMarker`. The bundled capture driver accepts these rows only with an `account` (`user` and `tenant` ids) and `AUTH_STATE` set, and it probes the account before capturing, so keep all rows in the scoring plan. Use `false` for an authenticated page verified to need no route grant. An unclassified authenticated app row requires proof.
+- `protected`. For a grant-gated route or state, the scheduled grant and a selector unique to successful page content, for example `{"grant":"viewReports","marker":"[data-ready]"}`. The scorer requires `access.authenticated` to be true and checks `access.effectiveGrants` and `access.visibleMarker` on both sides. The bundled capture driver accepts these rows only with an `account` (`user` and `tenant` ids) and `AUTH_STATE` set, and it probes the account before capturing, so keep all rows in the scoring plan. The bundled driver requires proof even for authenticated pages without a route grant. Use a verified session grant and a success-only marker.
 - `steps`. For states, one or more actions in execution order, each selector with a single intended target. Follow `openModal` on the opener with `waitFor` on the dialog content. `fill` takes a string value, `scroll` a numeric `top` and optional `left`. Assert a visible state after a scroll that triggers loading, since full-height capture expands scroll containers afterwards.
 - `terminal`. For states, a selector visible only in the intended final state, such as a menu item inside the open dropdown.
 - `content`. The visible target whose pixels and terminal text prove the state. Bundled capture needs it or an equivalent `terminal` or `clip`. A route shell, decorative border or whole empty canvas is insufficient.

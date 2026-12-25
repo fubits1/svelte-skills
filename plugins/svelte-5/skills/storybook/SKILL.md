@@ -8,10 +8,10 @@ description: "Storybook authoring and browser checks for Svelte: MCP instruction
 - When the Storybook MCP is configured, ALWAYS call its `get-storybook-story-instructions` tool before writing stories: it returns Storybook's instructions for writing, testing and fixing stories (story structure, imports, play functions, mocking). After writing them, ALWAYS preview them with its preview tool (`stories-preview`, or `preview-stories` if that is the name your server lists). The tool prefix is your MCP server's name (`mcp__storybook__get-storybook-story-instructions` when the server is called `storybook`)
 - API mocking (handlers, fixtures, story-scoped overrides with `beforeEach({ msw })`, `msw-storybook-addon` wiring, the msw 2 to 3 migration): `svelte-5:msw` skill
 - Before opening stories in the browser:
-  1. Read the project's `storybook` script. With `-p <port>` or `--port <port>` (`sv add storybook` leaves `storybook dev -p 6006` in `package.json`), open `http://127.0.0.1:<port>` with Playwright MCP to check whether Storybook runs; if the page does not load, go to step 3. With no `storybook` script, or no port in it, ask the user whether Storybook runs and on which URL; if it does not run, go to step 3
+  1. Read the project's `storybook` script. With `-p <port>` or `--port <port>` (`sv add storybook` leaves `storybook dev -p 6006` in `package.json`), open `http://127.0.0.1:<port>` in the browser selected with `frontend:browser` to check whether Storybook runs; if the page does not load, go to step 3. With no `storybook` script, or no port in it, ask the user whether Storybook runs and on which URL; if it does not run, go to step 3
   2. If it runs, use that instance and do not start another
   3. If none runs, start the `storybook` script in the background with `pnpm storybook --ci` (`--ci`: no browser, no prompts), wait for the `Local:` URL it prints, and when done stop the background process you started. With no `storybook` script, starting Storybook is not covered here: ask the user to start it, then continue with step 2
-- Verify every story in the browser via Playwright MCP: a story file that compiles can still render empty or broken
+- Verify every story with `frontend:browser`. A story file that compiles can still render empty or broken
 - CSS imports: trace the chain from the app root (`App.svelte`, or `src/routes/+layout.svelte` on SvelteKit) and from `.storybook/preview.ts`. Moving an import out of the SCSS chain breaks Storybook unless you also add it to `preview.ts` or to the stylesheet `preview.ts` imports
 
 ## Svelte 4 writable stores need wrapper components in stories
@@ -95,7 +95,7 @@ For critical callbacks (onChange, onSubmit, onSelect):
 
 When excluding a story from the Vitest run (the `!test` tag, or
 a custom opt-out tag), verify IMMEDIATELY that it renders
-in the Storybook UI via Playwright MCP. Navigate to the story
+in the Storybook UI with `frontend:browser`. Navigate to the story
 (how to build a story's URL is not covered here), wait for render, take a screenshot, check console for 0
 errors. The opt-out removes the story from the automated run, so
 this check is the only one it gets.

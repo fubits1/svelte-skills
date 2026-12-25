@@ -106,7 +106,7 @@
   const { errorLine } = await import("./redaction.mjs");
 
   const encode = (text) => Buffer.from(text).toString("base64");
-  const label = "GET /api/session?variant=1";
+  const label = "GET /api/profile?variant=1";
 
   async function capture(recording, records, changed = false) {
     let take;
@@ -185,7 +185,7 @@
           "final",
         ),
       (error) =>
-        /^fixtureHash mismatch path=\/api\/session group=[0-9a-f]{64}$/.test(
+        /^fixtureHash mismatch path=\/api\/profile group=[0-9a-f]{64}$/.test(
           errorLine(error.message),
         ),
     );
@@ -274,7 +274,7 @@
   test("count-aware settle accepts one identical notification poll", async (t) => {
     let now = 0;
     let intercept;
-    const poll = "/api/poll";
+    const poll = "/api/notifications";
     const pollKey = digest(JSON.stringify(["GET", poll, digest("")]));
     t.mock.method(Date, "now", () => now);
     t.mock.method(globalThis, "setTimeout", (resolve, delay) => {
@@ -295,7 +295,7 @@
       { [pollKey]: [answer, answer] },
       "/page",
       false,
-      { mapReplay: true },
+      { mapReplay: true, repeatableGetPath: poll },
     );
     await intercept({
       request: () => ({
@@ -408,7 +408,7 @@
   });
 
   test("optional notification seeds respect zero and the upper bound", async () => {
-    const pathname = "/api/poll";
+    const pathname = "/api/notifications";
     const pollKey = digest(JSON.stringify(["GET", pathname, digest("")]));
     const { send, verify } = await seededMap(
       { [pollKey]: [optional] },
@@ -534,9 +534,9 @@
   const captureNotes = await import("./capture-notes.mjs");
   const { digest, installFixtures } = await import("./fixtures.mjs");
 
-  async function replayOnePoll(responses) {
+  async function replayOnePoll(responses, repeatableGetPath = "/api/notifications") {
     const origin = "http://localhost";
-    const pathname = "/api/poll";
+    const pathname = "/api/notifications";
     const key = digest(JSON.stringify(["GET", pathname, digest("")]));
     let handle;
     const context = {
@@ -554,6 +554,7 @@
       { [key]: responses },
       "/",
       false,
+      { repeatableGetPath },
     );
     const request = {
       method: () => "GET",
@@ -564,6 +565,12 @@
     await handle({ request: () => request, fulfill() {}, abort() {} });
     return verify;
   }
+
+  test("replay enforces counts unless the policy opts in to repetition", async () => {
+    const answer = { status: 200, headers: {}, body: "" };
+    const verify = await replayOnePoll([answer, answer], null);
+    assert.throws(verify, /same recorded responses/);
+  });
 
   test("notification poll repetition ignores connection lifetime metadata", async () => {
     const answer = { status: 200, headers: {}, body: "" };
@@ -734,15 +741,15 @@
     );
     const extra = {
       ...recorded(),
-      [JSON.stringify(["GET /api/session", request])]: group(
-        "GET /api/session",
+      [JSON.stringify(["GET /api/profile", request])]: group(
+        "GET /api/profile",
         200,
         "{}",
       ),
     };
     assert.throws(
       () => assertStoryFixtures(directory, stem, "f".repeat(64), extra),
-      /^Error: Story fixtures differ from recording: GET \/api\/session was not recorded$/,
+      /^Error: Story fixtures differ from recording: GET \/api\/profile was not recorded$/,
     );
     const missing = recorded();
     delete missing[JSON.stringify(["POST /api/reassignment", request])];

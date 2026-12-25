@@ -6,7 +6,7 @@ import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 
 import { freezeAttachments, readJson } from "./evidence.mjs";
-import { applyReviewResults } from "./review-result.mjs";
+import { applyReviewResults, reviewPictures } from "./review-result.mjs";
 import { reviewCategories } from "./acceptance.mjs";
 import { acceptedPairs, componentCoverage } from "./coverage.mjs";
 
@@ -24,31 +24,47 @@ export default defineConfig(async () => {
     "Rescore captures with current blank and capture checks",
   );
   const decisions = acceptedPairs(report);
+  if (process.env.VRT_REVIEW_KEYS) {
+    const keys = readJson(process.env.VRT_REVIEW_KEYS);
+    assert(
+      Array.isArray(keys) && keys.length,
+      "VRT_REVIEW_KEYS must contain a nonempty JSON array of pair keys",
+    );
+    const known = new Set(report.pairs.map((pair) => pair.key));
+    for (const key of keys) {
+      assert(known.has(key), "Unknown review key: " + key);
+    }
+    report.reviewKeys = keys;
+  }
+  // measuredStoryOffset in acceptance.mjs needs the JSON beside the original PNG.
+  const categories = reviewCategories(report.pairs, decisions);
   const run = join(dirname(reportPath), "ui", randomUUID());
 
   for (const pair of report.pairs) {
-    for (const field of ["coverageAttachments", "attachments"]) {
-      if (!pair[field]) continue;
-      pair[field] = pair[field].flatMap((image) => {
+    const sets = [
+      { image: pair, field: "coverageAttachments", label: "coverage" },
+      ...reviewPictures(pair),
+    ];
+    for (const { image: owner, field = "attachments", label } of sets) {
+      if (!owner?.[field]) continue;
+      owner[field] = owner[field].flatMap((image) => {
         try {
           const [frozen] = freezeAttachments([image], join(run, "verified"));
           return [{ ...frozen, hash: image.hash }];
-        } catch (error) {
-          if (!decisions[pair.key]) throw error;
-          if (
-            field === "attachments" &&
-            ["reference", "actual"].includes(image.name)
-          )
-            pair.captureStatus = "attachment verification failed";
+        } catch {
+          pair.captureStatus = "attachment verification failed";
+          categories[pair.key] = decisions[pair.key]
+            ? "acceptance stale"
+            : pair.captureStatus;
           pair.unavailableAttachments ??= [];
-          pair.unavailableAttachments.push(image.name);
+          pair.unavailableAttachments.push(label + " " + image.name);
           return [];
         }
       });
     }
   }
 
-  applyReviewResults(report, reviewCategories(report.pairs, decisions));
+  applyReviewResults(report, categories);
   if (report.witnesses) {
     const components = componentCoverage(report, report.categories);
     report.uncovered = components
@@ -62,6 +78,7 @@ export default defineConfig(async () => {
     cacheDir: join(run, "cache"),
     test: {
       include,
+      tags: [{ name: "review", description: "Pairs selected for manual review" }],
       provide: { visualReport: report },
       update: "none",
       api: { host: "127.0.0.1", strictPort: true },

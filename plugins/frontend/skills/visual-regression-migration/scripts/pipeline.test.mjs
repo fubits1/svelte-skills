@@ -214,7 +214,7 @@
         id: "private",
         auth: "authenticated",
         account,
-        protected: { grant: "permission-logged-in", marker: "#ready" },
+        protected: { grant: "viewPage", marker: "#ready" },
       },
     ]);
     assert.deepEqual(
@@ -239,7 +239,7 @@
             auth: "authenticated",
             account: { user: 1, tenant: 1 },
             print: true,
-            protected: { grant: "permission-logged-in", marker: "#ready" },
+            protected: { grant: "viewPage", marker: "#ready" },
           },
         ]),
       /public.*print|print.*public/i,
@@ -282,58 +282,27 @@
     assert.match(result.stderr, /ENOENT.*missing-storage-state/);
   });
 
-  await test("account probe checks the context cookie jar and returns only effective identity and grants", async () => {
-    const { probeAccount } = await import("./evidence.mjs");
+  await test("account probe requires an authenticated identity and the scheduled grant", async () => {
+    const { probeAccount, verifiedAccess } = await import("./evidence.mjs");
     const account = { user: 1, tenant: 1 };
-    const perms = ["permission-logged-in", "viewReports"];
-    const claims = {
-      uid: "2",
-      tid: "2",
-      actinguid: "1",
-      actingtid: "1",
-      perms,
-    };
+    const intent = { auth: "authenticated", account, protected: { grant: "viewReports", marker: "#ready" } };
+    const context = {};
     const origin = "http://localhost";
-    const intent = { account, protected: { grant: "viewReports" } };
-    let disposed = 0;
-    const context = {
-      request: {
-        get: async (url, options) => {
-          assert.equal(url, origin + "/api/session");
-          assert.deepEqual(options, { maxRedirects: 0 });
-          return {
-            ok: () => true,
-            json: async () => ({
-              success: true,
-              token:
-                "header." +
-                Buffer.from(JSON.stringify(claims)).toString("base64url") +
-                ".signature",
-            }),
-            dispose: async () => {
-              disposed++;
-            },
-          };
-        },
-      },
+    const proof = { authenticated: true, account, effectiveGrants: ["viewReports"] };
+    const readAccount = async (session, url) => {
+      assert.equal(session, context);
+      assert.equal(url, origin);
+      return { ...proof, token: "excluded" };
     };
-    assert.deepEqual(await probeAccount(context, origin, intent), {
-      account,
-      effectiveGrants: perms,
-    });
-    await assert.rejects(
-      probeAccount(context, origin, {
-        ...intent,
-        account: { user: 2, tenant: 2 },
-      }),
-      /effective account/,
-    );
-    claims.perms = ["viewReports"];
-    await assert.rejects(
-      probeAccount(context, origin, intent),
-      /effective grant/,
-    );
-    assert.equal(disposed, 3);
+    const result = await probeAccount(context, origin, intent, readAccount);
+    assert.deepEqual(result, proof);
+    await assert.rejects(probeAccount(context, origin, intent), /readAccount/);
+    for (const change of [{ authenticated: false }, { account: { user: 2, tenant: 1 } }, { effectiveGrants: [] }]) {
+      const wrong = { ...proof, ...change };
+      await assert.rejects(probeAccount(context, origin, intent, async () => wrong));
+      assert.equal(verifiedAccess(intent, { access: { ...wrong, visibleMarker: "#ready" } }), false);
+    }
+    assert.equal(verifiedAccess(intent, { access: { ...result, visibleMarker: "#ready" } }), true);
   });
 
   await test("a successful nonblank story prepares an independent render-only phase", async () => {
@@ -2072,7 +2041,8 @@
         assert.deepEqual(report.witnesses[target.file], []);
         const access = {
           account: entry.account,
-          effectiveGrants: ["permission-logged-in", "viewReports"],
+          authenticated: true,
+          effectiveGrants: ["viewReports"],
           visibleMarker: entry.protected.marker,
         };
         for (const account of [

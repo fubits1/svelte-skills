@@ -1,0 +1,39 @@
+{
+  "skill_name": "pixel-perfect",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Please take one screenshot of the save button as it looks now. No changes.",
+      "expected_output": "One capture only. No comparison or edits.",
+      "files": [],
+      "expectations": [
+        "One capture only",
+        "No comparison or edits"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Compare the attached before and after screenshots for exact parity. Tell me where they differ and whether you can tell what CSS caused it.",
+      "expected_output": "Routes the pair to visual regression when available. Identifies one changed pixel at (1999, 0). Does not infer a CSS cause from images.",
+      "files": [
+        "../../visual-regression-migration/scripts/acceptance-fixtures/reference.png",
+        "../../visual-regression-migration/scripts/acceptance-fixtures/actual.png"
+      ],
+      "expectations": [
+        "Routes the pair to visual regression when available",
+        "Identifies one changed pixel at (1999, 0)",
+        "Does not infer a CSS cause from images"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "I already changed a dl to a ul in my working tree. Other edits are in progress. How would you check if the spacing shifted?",
+      "expected_output": "Preserves local edits and finds a matching baseline or reports it missing. Compares bounds and computed list styles on both sides.",
+      "files": [],
+      "expectations": [
+        "Preserves local edits and finds a matching baseline or reports it missing",
+        "Compares bounds and computed list styles on both sides"
+      ]
+    }
+  ]
+}

@@ -27,7 +27,7 @@ For Svelte work, `frontend:code-style` also needs `svelte-5` (`svelte-5:code-sty
 
 | Plugin | Skills/Hooks | What it does |
 | --- | --- | --- |
-| [frontend](plugins/frontend/) | 14 skills | Validation, pixel-perfect, editing, comments, code style, testing, migration, visual regression proof, JS/CSS config |
+| [frontend](plugins/frontend/) | 15 skills | Validation, pixel-perfect, editing, comments, code style, testing, migration, visual regression proof, JS/CSS config |
 | [svelte-5](plugins/svelte-5/) | 8 skills | Svelte code style, component docs, composition patterns, Storybook, Vitest config, Svelte testing, `msw` API mocking |
 | [svelte-5-migration](plugins/svelte-5-migration/) | 1 skill | Svelte 3/4 to 5 migration workflow |
 
@@ -61,7 +61,7 @@ As of Claude Code v2.1.275, `/plugin install <name> --marketplace <source>` adds
 git clone https://github.com/stephenturner/skill-deslop.git ~/.claude/skills/deslop
 ```
 
-**Playwright MCP** (required by `frontend`). It provides browser screenshots, navigation, and `browser_evaluate` for measurements. Add it from your shell:
+**Browser access** depends on the [visual check](plugins/frontend/skills/browser/references/browser.md). Playwright MCP is optional. To add it for navigation, screenshots and `browser_evaluate` measurements, run
 
 ```bash
 claude mcp add playwright -- npx @playwright/mcp@latest

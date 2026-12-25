@@ -138,7 +138,7 @@ const storyHarness = entries.some((entry) => entry.kind === "story")
   ? identifyStoryHarness(process.env.VRT_STORY_HARNESS, tree)
   : null;
 const apiPaths = split("API_PATHS");
-let mayForward;
+let mayForward, readAccount, repeatableGetPath;
 let policyHash;
 if (entries.some((entry) => entry.kind !== "story")) {
   assert(
@@ -147,7 +147,10 @@ if (entries.some((entry) => entry.kind !== "story")) {
   );
   const policyFile = realpathSync(process.env.LIVE_READS_MODULE);
   const policy = await import(pathToFileURL(policyFile).href);
-  mayForward = policy.mayForward;
+  ({ mayForward, readAccount, repeatableGetPath } = policy);
+  if (entries.some(requiresAccessProof)) {
+    assert.equal(typeof readAccount, "function", "Export readAccount(context, origin) from LIVE_READS_MODULE");
+  }
   assert.equal(
     typeof mayForward,
     "function",
@@ -331,7 +334,7 @@ async function capturePhase(
   const stem = captureStem(entry.key, phase);
   try {
     const access = requiresAccessProof(entry)
-      ? await probeAccount(context, origin, entry)
+      ? await probeAccount(context, origin, entry, readAccount)
       : undefined;
     await installMapExclusion(context, entry);
     mapExclusion = digest(entryMapStyle(entry));
@@ -362,6 +365,7 @@ async function capturePhase(
       phasePath,
       story,
       {
+        repeatableGetPath: story ? undefined : repeatableGetPath,
         ownerEvidence: evidence,
         fixtureObservation,
         recordedResponses,

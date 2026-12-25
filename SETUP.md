@@ -138,6 +138,8 @@ For markdown linting:
 pnpm add -D markdownlint-cli2
 ```
 
+Copy the reference config [`.markdownlint.jsonc`](plugins/frontend/config/.markdownlint.jsonc) into your project root and adapt it. `markdownlint-cli2` does not read `.markdownlintrc` or `.markdownlintignore`: move rules from the first into `.markdownlint.jsonc` and paths from the second into the `ignores` array of a `.markdownlint-cli2.jsonc`.
+
 The scripts depend on `dax` and `tinyglobby`:
 
 ```bash

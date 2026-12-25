@@ -27,7 +27,7 @@ description: "File editing discipline: correct types, safe refactors, Svelte fil
 - When user says "test first" or "write failing test": write the test, run it, confirm it FAILS, only then implement the fix. Never apply both in the same pass.
 - **Don't export types without checking if any consumer imports them.** Run knip via `pnpm lint:file` to catch unused exports (see [SETUP.md](https://github.com/fubits1/svelte-skills/blob/main/SETUP.md)). If it's only used internally, keep it private.
 - **Before writing a config override**, check what it overrides. If per-item value equals the inherited default, the override does nothing: don't write it.
-- **Markdown files:** after writing or editing any `.md` file, run `pnpm exec markdownlint-cli2 <file>` (`pnpm dlx markdownlint-cli2 <file>` if it isn't installed) and fix all errors before declaring done.
+- **Markdown files:** after writing or editing any `.md` file, run `pnpm exec markdownlint-cli2 --no-globs ":<file>"` (`pnpm dlx markdownlint-cli2 --no-globs ":<file>"` if it isn't installed) and fix all errors before declaring done.
 - **Visual refactors (CSS, inline styles, class: directives, layout changes):** Follow this workflow BEFORE editing:
   1. Ensure a Storybook story exists for the component. If not, write one first.
   2. Open the story in the browser via Playwright MCP and take a BEFORE screenshot (`/tmp/before-<component>.png`).

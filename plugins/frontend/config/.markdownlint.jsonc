@@ -1,0 +1,29 @@
+// rules not listed here keep their defaults
+{
+  // code examples keep the tabs of their language; only tabs outside code blocks are flagged
+  "MD010": { "code_blocks": false },
+  // allow lines of any length
+  "MD013": false,
+  // allow the same heading text under different parents
+  "MD024": { "siblings_only": true },
+  // allow headings that end in punctuation
+  "MD026": false,
+  // allow blank lines between blockquotes
+  "MD028": false,
+  // allow inline HTML
+  "MD033": false,
+  // allow a bold or italic line in place of a heading
+  "MD036": false,
+  // allow code fences without a language
+  "MD040": false,
+  // allow files that don't start with an h1
+  "MD041": false,
+  // allow links without a target
+  "MD042": false,
+  // allow both *text* and _text_ for emphasis
+  "MD049": false,
+  // allow generic link text such as "click here"
+  "MD059": false,
+  // tables: one space around each cell, no column alignment
+  "MD060": { "style": "compact" }
+}

@@ -152,18 +152,12 @@ Replace `frontend:vitest` with `svelte-5:vitest` in your own CLAUDE.md files, sk
 
 ## Migration from 0.3.x
 
-Version 0.4.0 moved the `agent` plugin to [fubits1/ronin-skills](https://github.com/fubits1/ronin-skills). The hooks from `bonus` now live in the optional `hooks` plugin there. If you installed `agent` or `bonus` from this marketplace, uninstall them and install `agent` from ronin-skills:
+Version 0.4.0 moved the `agent` plugin to [fubits1/ronin-skills](https://github.com/fubits1/ronin-skills). If you installed `agent` or `bonus` from this marketplace, uninstall them and install `agent` from ronin-skills:
 
 ```
 /plugin uninstall agent@svelte-skills
 /plugin uninstall bonus@svelte-skills
 /plugin install agent --marketplace fubits1/ronin-skills
-```
-
-If you used the `bonus` hooks, also install `hooks`:
-
-```
-/plugin install hooks --marketplace fubits1/ronin-skills
 ```
 
 Then update `frontend`, `svelte-5`, and `svelte-5-migration` as described in [Updating](#updating) above.

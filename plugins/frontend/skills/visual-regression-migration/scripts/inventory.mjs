@@ -145,13 +145,19 @@ function uniqueScopes(map, owners, file, exists) {
 }
 
 export async function componentHasStyle(tree, file) {
-  const { parse, preprocess } = createRequire(path.join(tree, "package.json"))("svelte/compiler");
-  const config = await loadConfig(tree, process.env.VRT_SVELTE_CONFIG);
-  const filename = path.join(tree, file);
-  const source = readFileSync(filename, "utf8");
-  const processors = [config.preprocess ?? [], { style: () => ({ code: "" }) }].flat();
-  const stripped = await preprocess(source, processors, { filename });
-  return Boolean(parse(stripped.code, { modern: true }).css);
+  const previous = process.cwd();
+  process.chdir(tree);
+  try {
+    const { parse, preprocess } = createRequire(path.resolve("package.json"))("svelte/compiler");
+    const config = await loadConfig(".", process.env.VRT_SVELTE_CONFIG);
+    const filename = path.resolve(file);
+    const source = readFileSync(filename, "utf8");
+    const processors = [config.preprocess ?? [], { style: () => ({ code: "" }) }].flat();
+    const stripped = await preprocess(source, processors, { filename });
+    return Boolean(parse(stripped.code, { modern: true }).css);
+  } finally {
+    process.chdir(previous);
+  }
 }
 
 async function inventory(

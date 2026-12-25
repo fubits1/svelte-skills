@@ -115,11 +115,19 @@
   await test("inventory applies the candidate markup preprocessor before parsing", async (t) => {
     const { componentHasStyle } = await import("./inventory.mjs");
     const tree = workspace(t);
+    const harness = process.cwd();
     writeFileSync(path.join(tree, "Card.svelte"), "<p>{UPPER name}</p><style>p{color:red}</style>");
+    writeFileSync(path.join(tree, "tokens.json"), '{"UPPER name":"name.toUpperCase()"}');
     writeFileSync(path.join(tree, "svelte.config.mjs"),
-      'export default { preprocess: { markup: ({ content }) => ({ code: content.replace("UPPER name", "name.toUpperCase()") }) } }');
+      `import { readFileSync } from "node:fs";
+      const tokens = JSON.parse(readFileSync("./tokens.json", "utf8"));
+      export default { preprocess: { markup: ({ content }) => ({ code: content.replace("UPPER name", tokens["UPPER name"]) }) } }`);
     t.mock.property(process, "env", { ...process.env, VRT_SVELTE_CONFIG: "svelte.config.mjs" });
     assert.equal(await componentHasStyle(tree, "Card.svelte"), true);
+    assert.equal(process.cwd(), harness);
+    writeFileSync(path.join(tree, "Card.svelte"), "<p>{");
+    await assert.rejects(componentHasStyle(tree, "Card.svelte"));
+    assert.equal(process.cwd(), harness);
   });
 
   await test("independent container selectors do not multiply capture counts", () => {

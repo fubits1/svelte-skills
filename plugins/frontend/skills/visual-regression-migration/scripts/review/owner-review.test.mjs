@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { get } from "node:http";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { readJson } from "../shared/evidence.mjs";
 import { bindingFor } from "./acceptance.mjs";
@@ -48,11 +49,14 @@ test("owner review blocks framing and keeps approved case IDs on reload", async 
     body: JSON.stringify({ key, binding: bindingFor(pair), accepted }),
   });
   assert.equal((await accept("https://example.invalid")).status, 403);
-  writeFileSync(file + ".tmp", "another writer");
+  const writer = new DatabaseSync(file + ".lock");
+  writer.exec("BEGIN IMMEDIATE");
+  writeFileSync(file + ".tmp", "interrupted save");
   assert.equal((await accept()).status, 409);
   assert.equal(readJson(file)[key], undefined);
-  rmSync(file + ".tmp");
+  writer.close();
   const response = await accept();
+  assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { count: 1, category: "accepted by owner" });
   assert.ok(readJson(file)[key]);
   const reloaded = await fetch(url);

@@ -2184,7 +2184,7 @@ function mapHitTest(page, region, surface) {
 }
 
 export async function checkCaptureActivity(waitForIdle, start) {
-  const end = await waitForIdle?.();
+  const end = await waitForIdle?.({ recordedCounts: true });
   assert.equal(end, start, "API activity changed during screenshot");
 }
 
@@ -2824,7 +2824,7 @@ async function capturePageWithinDeadline(
     return result;
   }
   const captureApp = async () => {
-    const requestsAtStart = await waitForIdle?.({ recordedCounts: true });
+    const requestsAtStart = await waitForIdle?.();
     const selector = entry.content ?? entry.terminal ?? entry.clip;
     assert(selector, "Missing selector for the intended visible content");
     const target = page.locator(selector);
@@ -2932,8 +2932,8 @@ async function capturePageWithinDeadline(
       entry.waitForOverlayExit,
       entry,
     );
-    await checkTerminal();
     await checkCaptureActivity(waitForIdle, requestsAtStart);
+    await checkTerminal();
     const after = await geometry();
     assertGeometryUnchanged(
       after,

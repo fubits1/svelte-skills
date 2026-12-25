@@ -8,6 +8,7 @@ import { acceptedFile } from "./review/coverage.mjs";
 import { reviewPassed } from "./review/review-result.mjs";
 import { bindingFor, reviewCategories, sameBinding } from "./review/acceptance.mjs";
 import { digest } from "./shared/evidence.mjs";
+import { DatabaseSync } from "node:sqlite";
 import { resolve } from "node:path";
 
 protectCli(import.meta.main);
@@ -27,24 +28,25 @@ const loadAccepted = () =>
     ? JSON.parse(readFileSync(acceptedPath, "utf8"))
     : {};
 function saveDecision(key, binding, on) {
+  // SQLite releases the writer lock even if the process dies before the rename.
+  const lock = new DatabaseSync(acceptedPath + ".lock");
   try {
-    writeFileSync(pending, "", { flag: "wx", mode: 0o600 });
-  } catch (error) {
-    if (error.code === "EEXIST") return;
-
-    throw error;
-  }
-  try {
+    lock.exec("BEGIN IMMEDIATE");
     const accepted = loadAccepted();
     if (on) accepted[key] = { ...binding, at: new Date().toISOString() };
     else delete accepted[key];
     const decisions = Object.entries(accepted).map(([id, value]) => [id, redactData(value)]);
-    writeFileSync(pending, JSON.stringify(Object.fromEntries(decisions), null, 2) + "\n");
+    rmSync(pending, { force: true });
+    writeFileSync(pending, JSON.stringify(Object.fromEntries(decisions), null, 2) + "\n", {
+      flag: "wx", mode: 0o600,
+    });
     renameSync(pending, acceptedPath);
     return accepted;
   } catch (error) {
-    rmSync(pending, { force: true });
+    if (error.errcode === 5) return; // SQLITE_BUSY
     throw error;
+  } finally {
+    lock.close();
   }
 }
 

@@ -1157,14 +1157,14 @@
     return {
       page,
       entry,
-      capture: () =>
+      capture: (waitForIdle) =>
         capturePage(
           page,
           entry,
           origin,
           "capture.png",
           undefined,
-          undefined,
+          waitForIdle,
           undefined,
           evidence,
         ),
@@ -1176,6 +1176,30 @@
       rewrites: layout.document.__vrtRewrites.entries,
     };
   }
+
+  test("tall replay allows a resize-triggered request before checking final counts", async () => {
+    const side = fixture("route", undefined, { ordinaryRoute: true });
+    const resize = side.page.setViewportSize;
+    let requests = 0;
+    let verified = false;
+    side.entry.protected = { marker: "#loaded" };
+    const locate = side.page.locator;
+    side.page.locator = (selector) => selector === "#loaded"
+      ? { ...locate(selector), isVisible: () => !requests || verified }
+      : locate(selector);
+    side.page.setViewportSize = (size) => {
+      resize(size);
+      if (size.height > 900) requests = 1;
+    };
+    await side.capture(({ recordedCounts } = {}) => {
+      if (recordedCounts) {
+        assert.equal(requests, 1, "The lazy request needs viewport expansion");
+        verified = true;
+      }
+      return requests;
+    });
+    assert.ok(verified);
+  });
 
   test("app scope evaluation sends cloneable clip and mask data to the page", async () => {
     const side = fixture("route", undefined, { ordinaryRoute: true });

@@ -1,0 +1,58 @@
+{
+  "skill_name": "storybook-vitest",
+  "evals": [
+    {
+      "id": 1,
+      "name": "payload",
+      "kind": "forward",
+      "prompt": "ProfileForm.svelte starts with name Ada. It accepts onSave(name: string), has a Name textbox and Save button and shows Saved Grace on success. Write a Storybook 11 SvelteKit plain-preview interaction story that fails on a stale, duplicate or wrong callback. Our scripts are test:story <pattern> and test:storybook.",
+      "expected_output": "Edit to a distinct value through the UI and prove exactly one matching call and the success state. Include focused and complete runs.",
+      "files": [],
+      "assertions": [
+        "Uses framework-native Svelte CSF with a wired callback spy.",
+        "Clears Ada and enters Grace before Save, then verifies Saved Grace.",
+        "Checks the entire call history or both exact count and exact argument.",
+        "Gives both project commands."
+      ]
+    },
+    {
+      "id": 2,
+      "name": "visual",
+      "kind": "regression",
+      "prompt": "In a Vitest 5 browser run of our Svelte story, expect from storybook/test throws Invalid Chai property: toMatchScreenshot. Supply a working play excerpt including imports to capture only the canvas once the heading Saved appears. What should happen on the first two runs?",
+      "expected_output": "Keep interaction and screenshot APIs separate, use a browser locator, and explain baseline review and comparison.",
+      "files": [],
+      "assertions": [
+        "Uses Vitest expect for toMatchScreenshot and page from vitest/browser.",
+        "Waits for the heading and targets the canvas via its element locator.",
+        "Describes reviewing the initial baseline and comparing on rerun."
+      ]
+    },
+    {
+      "id": 3,
+      "name": "annotations",
+      "kind": "forward",
+      "prompt": "Upgrade our Storybook 10 SvelteKit test setup to 11. main.ts registers addon-svelte-csf and addon-vitest. setup.ts calls setProjectAnnotations([preview, {parameters:{layout:\"fullscreen\"}}]) and imports ./timezone. We use Vitest 5 and a plain preview. Give exact changes, including how to run CI and watch mode.",
+      "expected_output": "Keep the Vitest project and timezone behavior while moving custom annotations to preview, dropping obsolete setup and using framework CSF.",
+      "files": [],
+      "assertions": [
+        "Drops the old Svelte CSF addon and uses the framework import.",
+        "Moves fullscreen into preview and removes setup-time setProjectAnnotations while preserving timezone.",
+        "Retains addon-vitest and distinguishes CI browser execution from watch server startup."
+      ]
+    },
+    {
+      "id": 4,
+      "name": "svelte-discovery",
+      "kind": "regression",
+      "prompt": "Our Storybook 11 SvelteKit project uses a plain preview, addon-vitest and a working Chromium project. main.ts discovers MDX and .stories.ts. Add .stories.svelte support without changing those entries. What is the smallest setup change, which import should a story use, and how do we check discovery?",
+      "expected_output": "Keep the working project, extend discovery and use the configured framework’s Svelte CSF support.",
+      "files": [],
+      "assertions": [
+        "Adds Svelte stories without dropping MDX, TypeScript, addon-vitest or the Chromium project.",
+        "Imports defineMeta from @storybook/sveltekit without a standalone CSF addon or legacy setup steps.",
+        "Checks a named Svelte story in Storybook and the existing browser project."
+      ]
+    }
+  ]
+}

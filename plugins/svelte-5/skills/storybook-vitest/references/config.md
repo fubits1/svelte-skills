@@ -20,42 +20,19 @@
 
 ## Setup (`@storybook/addon-vitest`)
 
-Setup A is for a SvelteKit project without Storybook and without a Vitest config (no `vitest.config.*` and no `test` block in `vite.config.ts`). There, `pnpm dlx sv@latest add storybook` runs Storybook's own installer (`create-storybook`, interactive; a non-interactive form is not covered here). What it adds depends on the answers given there; it can write a `test` block with the storybook project into `vite.config.ts`, with `extends: true`. For such a project:
-
-1. Ask (Gate above) whether `test` should live in `vitest.config.ts`
-2. Run `pnpm dlx sv@latest add storybook` and check that `package.json` lists `@storybook/addon-vitest` and `vite.config.ts` has a project with `storybookTest()`. If both are there, run the peer check (Setup B step 4), then continue with step 3 here; if either is missing, continue with Setup B step 2 (the Gate is answered; moving `test` after `storybook add` is not covered here)
-3. If agreed, move `test` into a new `vitest.config.ts` (target shape: "Vitest 5 shape" below) with the imports and helpers it uses: `storybookTest`, `playwright`, and `path`, `fileURLToPath` and the `dirname` constant when nothing else in `vite.config.ts` uses them. Then drop the `/// <reference types="vitest/config" />` line from `vite.config.ts`. If declined, keep `test` in `vite.config.ts` and continue with step 4
-4. Do Setup B step 5 (all four items)
-
-Setup B is for every other project (Storybook already installed, an existing Vitest config, or outside SvelteKit); a repo whose `vite.config.ts` has a `test` block containing a project whose `extends` is that file's path (e.g. `extends: './vite.config.ts'`, as `sv add vitest` writes its `client` and/or `server` projects, unless renamed) is not covered here. For the others:
-
-1. Ask the Gate question when there is no `vitest.config.*` (Gate above). If the answer is yes, moving `test` out of `vite.config.ts`, or creating `vitest.config.ts`, in Setup B is not covered here (rule: the Isolation bullet above; target shape: "Vitest 5 shape" below): stop and tell the user. If no, continue with step 2
-2. If Storybook is not installed, install it ([Storybook install docs](https://storybook.js.org/docs/get-started/install)); the install steps are not covered here
-3. Wire the addon:
-   - `package.json` lists `@storybook/addon-vitest` and the Vitest config has a project with `storybookTest()`: go to step 4
-   - `package.json` lists the addon without such a project, `vitest.config.*` has `test.projects`, and `vite.config.ts` has no `test` block: run the peer check (step 4) first, then:
-     1. Check that `.storybook/main.ts` `addons` lists the addon, and add it if not ([manual setup](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon#manual-setup-advanced))
-     2. Add the storybook entry of `projects` in "Vitest 5 shape" below, with the imports and the `dirname` constant it uses, to the `test.projects` of your `vitest.config.*`
-     3. Check that the root loads the Svelte plugin (e.g. by merging `vite.config` as "Vitest 5 shape" does): the project inherits it, and with no Svelte plugin on the root every story file fails with `Failed to parse source for import analysis`. Other ways to load it are not covered here. Then continue with step 5
-   - `package.json` lists the addon without such a project, in any other layout (no `vitest.config.*`, a `vitest.config.*` without `test.projects`, or a `test` block in `vite.config.ts`): not covered here
-   - `package.json` does not list the addon:
-     1. Ask whether `storybook add` may edit the config; if no, go to sub-step 4
-     2. Run **`pnpm exec storybook add @storybook/addon-vitest`** ([automatic installation](https://storybook.js.org/docs/addons/install-addons#automatic-installation))
-     3. Check that `package.json` lists the addon and the Vitest config has a project with `storybookTest()`. If both are there, go to step 4 (the peer check); if the addon is listed without such a project, follow the matching case above; if it is not listed, stop and ask
-     4. Wiring by hand instead of `storybook add`: when `vitest.config.*` has `test.projects` and `vite.config.ts` has no `test` block, follow [`SETUP.md`](https://github.com/fubits1/svelte-skills/blob/main/SETUP.md), wiring by hand (install at your `storybook` version, peer check, addon registration, `stories` glob, browser packages), which returns to the second case above from its sub-step 2; in any other layout, wiring by hand is not covered here
-4. Check the addon's peers. List the installed versions with `pnpm ls @storybook/addon-vitest storybook vitest`, then show the addon's peers with `pnpm view @storybook/addon-vitest@<the installed addon version> peerDependencies`. If your installed `vitest` is not 5 (or not installed), a `vitest` or `@vitest/browser*` range lacks Vitest 5, or the `storybook` range excludes your installed `storybook`, stop and ask
-5. Finish. Ask whether the package installs, the Chromium download and the `test:storybook` script addition below may run; if no, give the user those commands instead of running them:
-   - If the storybook project has `extends: true`, remove it (inheriting is the default)
-   - Run `pnpm ls vitest @vitest/browser-playwright playwright`. If `@vitest/browser-playwright` is missing or at another version than `vitest`, run `pnpm add -D @vitest/browser-playwright@<the installed vitest version>`; if `playwright` is missing, run `pnpm add -D playwright`. Then run `pnpm exec playwright install chromium` (CI on Linux: `pnpm exec playwright install --with-deps chromium`)
-   - Svelte CSF addon: if `package.json` does not list `@storybook/addon-svelte-csf`, run `pnpm add -D @storybook/addon-svelte-csf`; if `.storybook/main.ts` `addons` does not list it, add `'@storybook/addon-svelte-csf'`; if the stories entry of `stories` lacks `svelte`, add `svelte` to its extensions (in whatever shape the entry has) and keep the other entries (the addon's README: `'../src/**/*.stories.@(js|jsx|mjs|ts|tsx|svelte)'`)
-   - Add the `test:storybook` script if `package.json` lacks it ("CLI & scripts" below), then run `pnpm test:storybook` as the `svelte-5:vitest` flake-hygiene reference describes (once msw is set up, if your stories use it: `svelte-5:msw`)
-
-**Playwright Chromium** is required for default browser mode; Setup B step 5 installs it ([Playwright browsers](https://playwright.dev/docs/browsers#install-browsers)).
+1. Apply the Gate and Isolation rules above. If a project in `vite.config.ts` extends that same file (e.g. `sv add vitest`), stop. This layout is unsupported. Outside the fresh Kit case below, stop if creating a separate Vitest config or moving an existing `test` block is necessary. Confirm authorization before installing packages, downloading Chromium or editing scripts. Otherwise give the commands.
+2. Follow [SETUP.md](https://github.com/fubits1/svelte-skills/blob/main/SETUP.md#manual-storybook-setup) for framework setup, Svelte story discovery. For a fresh SvelteKit project without Vitest config, the alternative `pnpm dlx sv@latest add storybook` is interactive. Check the generated addon and `storybookTest()` project. If either is missing, continue at step 3. Otherwise check peers in step 4 before moving anything. If agreed, move the generated `test` block to `vitest.config.ts` with its imports and helpers (`storybookTest`, `playwright`, `path`, `fileURLToPath`, `dirname`). Keep helpers Vite still uses. Remove the obsolete `/// <reference types="vitest/config" />` there.
+3. Check `pnpm ls @storybook/addon-vitest storybook vitest`. If the addon is missing, get agreement before letting [automatic installation](https://storybook.js.org/docs/addons/install-addons#automatic-installation) edit config with `pnpm exec storybook add @storybook/addon-vitest`. Recheck both the dependency and project. For manual installation first require the layout in step 5 and check the target version’s peers in step 4. Then run `pnpm add -D @storybook/addon-vitest@<version>` at the installed Storybook version.
+4. Run `pnpm view @storybook/addon-vitest@<version> peerDependencies`. Before manual installation use the target Storybook version. For an installed addon use its actual version. Stop and ask if installation left the addon absent, Vitest 5 is missing or the peers exclude your Storybook, Vitest or browser packages.
+5. For manual wiring require `test.projects` in `vitest.config.*` and no `test` in Vite. Register the addon once in `.storybook/main.ts`. If the project is missing, add the Storybook entry, imports and directory helper from “Vitest 5 shape” below. Check root Svelte plugin inheritance if import analysis fails with `Failed to parse source for import analysis`. Remove redundant `extends: true`.
+6. Run `pnpm ls vitest @vitest/browser-playwright playwright`. For a missing or mismatched provider use `pnpm add -D @vitest/browser-playwright@<the installed vitest version>`. Install missing Playwright with `pnpm add -D playwright`. Run `pnpm exec playwright install chromium` ([Linux CI](https://playwright.dev/docs/browsers#install-browsers) uses `pnpm exec playwright install --with-deps chromium`).
+7. Add the missing `test:storybook` script from “CLI & scripts”. Configure network mocks first if needed (`svelte-5:msw`). Run `pnpm test:storybook` with the `svelte-5:vitest` flake checks.
 
 **Manual** wiring follows [example configuration files](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon#example-configuration-files). The example uses **`mergeConfig(viteConfig, defineConfig({ test: { projects: […] } }))`** and a Storybook project with **`extends: true`**. That is the default, and writing it out hides the duplicate-plugin warning, so the config below leaves it out.
 
-- `setupFiles`: the plugin applies preview annotations automatically: it always injects `@storybook/addon-vitest/internal/setup-file`, and injects `setup-file-with-project-annotations` **only when you have not supplied a `setProjectAnnotations` setup file**. So a manual `.storybook/vitest.setup.ts` is **not required** unless you have custom per-test setup beyond `preview.ts`; if you keep one that calls `setProjectAnnotations`, the plugin defers to it. The doc example shows that file in `setupFiles` anyway
-- `storybookScript`: docs: _"This should match your **`package.json`** script to run Storybook"_ (e.g. **`pnpm storybook --no-open`**). You may **prefix** the same command with setup steps (mock data, env) so watch-mode debugging matches dev
+- Storybook 11 injects `@storybook/addon-vitest/internal/setup-file` and `setup-file-with-project-annotations`.
+- Move custom annotations such as `parameters.layout` into `.storybook/preview.ts`. Keep other parameters. Remove `setProjectAnnotations` from the addon project’s `setupFiles`. If a plain Vitest project uses portable stories directly, keep the call in a setup file registered only with that project. Keep unrelated imports such as timezone setup in `setupFiles` for every project that needs them. Drop only empty files and their registrations.
+- Match `storybookScript` to the `package.json` script, e.g. `pnpm storybook --ci`. Prefix it with mock data or environment setup when watch mode needs the same steps as development.
 - `storybookUrl`: default **`http://localhost:6006`**: must be **reachable** for failure links ([debugging](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon#debugging)). Set it when your Storybook runs on another URL. Which `storybookUrl` to set for a `storybook` script without `-p` or `--port` is not covered here. For **CI**, set the **full URL** of the **published** Storybook (including **path prefix** if hosted under a subpath) so output links work ([CI](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon#in-ci), [Testing in CI](https://storybook.js.org/docs/writing-tests/in-ci#21-debug-test-failures))
 - `storybookScript` behavior: in **watch** mode, the plugin starts Storybook via this script **only if** nothing is already available at **`storybookUrl`** ([API](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon#storybookscript))
 
@@ -89,7 +66,7 @@ const testConfig: UserConfig = {
         plugins: [
           storybookTest({
             configDir: path.join(dirname, ".storybook"),
-            storybookScript: "pnpm storybook --no-open",
+            storybookScript: "pnpm storybook --ci",
           }),
         ],
         /**
@@ -102,13 +79,12 @@ const testConfig: UserConfig = {
          * entry that resolves but is not the one you import passes while
          * pre-bundling the wrong module
          *
-         * msw-storybook-addon: the storybook project pre-bundles
-         * "msw-storybook-addon/csf3" itself; add "msw-storybook-addon/preview"
-         * on the createPreviewAnnotations path (svelte-5:msw skill)
+         * If MSW triggers a reload, include the subpath you import.
+         * Use msw-storybook-addon/csf3 for mswLoader or msw-storybook-addon/preview
+         * for createPreviewAnnotations (svelte-5:msw, references/storybook.md).
          */
         optimizeDeps: {
           include: [
-            "@storybook/addon-svelte-csf",
             "@storybook/addon-docs",
           ],
         },

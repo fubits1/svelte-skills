@@ -1,0 +1,44 @@
+{
+  "skill_name": "storybook",
+  "evals": [
+    {
+      "id": 1,
+      "name": "empty-editor",
+      "kind": "forward",
+      "prompt": "In a SvelteKit 3 project using Storybook 11, Editor.svelte reads get(items)[0].name and getContext(\"team\").label during initialization. items is an exported writable from ./items, initially empty. The preview exports a plain object. Give me the complete .stories.svelte file and wrapper for a populated editor showing Ada and North. Make reopening it safe.",
+      "expected_output": "Seed context and store before mounting Editor in a framework CSF wrapper. Restore shared state.",
+      "files": [],
+      "assertions": [
+        "Use @storybook/sveltekit defineMeta in a plain-preview .stories.svelte file.",
+        "Seed Ada and team.label North before mounting Editor.",
+        "Render Editor inside the provider and restore the store after each run."
+      ]
+    },
+    {
+      "id": 2,
+      "name": "missing-styles",
+      "kind": "regression",
+      "prompt": "The Card looks correct in the SvelteKit app but has no font in Storybook after moving fonts.css into +layout.svelte. Its story is excluded from Vitest. package.json runs storybook dev -p 6123. Give a minimal patch and a concrete browser verification procedure that leaves my running server alone.",
+      "expected_output": "Load fonts.css once and inspect the excluded story in the running preview.",
+      "files": [],
+      "assertions": [
+        "Trace layout and preview imports. Add the missing font stylesheet once.",
+        "Reuse port 6123 and leave the server running.",
+        "Open the excluded story, wait for content, check the font visually, capture a screenshot and verify zero console errors."
+      ]
+    },
+    {
+      "id": 3,
+      "name": "discover-and-author",
+      "kind": "forward",
+      "prompt": "Our Storybook 11 project uses @storybook/svelte-vite and a factory preview. I need to reuse a Button and add a disabled state to Button.stories.svelte. No Storybook MCP is connected. Show the commands to discover its props and examples, the Svelte story code assuming disabled is a boolean, and how to inspect the visible change.",
+      "expected_output": "Discover Button via the CLI, add the disabled factory story and show how to open it.",
+      "files": [],
+      "assertions": [
+        "Use docs list and docs show with a returned ID before writing.",
+        "Use the project preview factory and Svelte CSF with disabled set to true.",
+        "Verify the disabled state and give a preview URL or sidebar path without assuming extra skills."
+      ]
+    }
+  ]
+}

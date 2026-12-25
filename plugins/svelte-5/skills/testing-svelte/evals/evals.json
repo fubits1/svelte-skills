@@ -1,0 +1,44 @@
+{
+  "skill_name": "testing-svelte",
+  "evals": [
+    {
+      "id": 1,
+      "name": "browser-save",
+      "kind": "regression",
+      "prompt": "Write a standalone Vitest 5 browser test for ProfileForm.svelte. Name starts at Ada. Save calls onSave(name) then shows Saved Grace in a status region. Prove a single correct submission after editing. We use vitest-browser-svelte and test:file <pattern>.",
+      "expected_output": "Test a real edit and visible save, catching stale or duplicate calls.",
+      "files": [],
+      "assertions": [
+        "Render ProfileForm in browser mode with vitest-browser-svelte.",
+        "Check Ada, edit via an accessible locator and wait for Saved Grace in the status region.",
+        "Assert one call with Grace and give the focused test command."
+      ]
+    },
+    {
+      "id": 2,
+      "name": "permission-isolation",
+      "kind": "forward",
+      "prompt": "A permission-gated Delete button appears in Storybook but is missing in standalone Svelte browser tests. The preview seeds a shared store before each story. The test helper seedPermissions([\"delete\"]) returns a restore callback. Write tests demonstrating the authorized and default cases that also work in reverse order.",
+      "expected_output": "Supply per-test permission setup and reliable cleanup without relying on Storybook preview hooks or test order.",
+      "files": [],
+      "assertions": [
+        "Seeds before rendering the authorized case.",
+        "Registers guaranteed restore even if assertions fail, keeping default state independent.",
+        "Checks both visible and absent Delete states via the rendered component."
+      ]
+    },
+    {
+      "id": 3,
+      "name": "test-boundary",
+      "kind": "regression",
+      "prompt": "We already have an interactive Svelte story for checkout that covers its happy path. We need tests for a pure price function, a disabled button on invalid input, and cookies across a real redirect. Give a concrete test for the button and place all three checks without duplicating the happy path.",
+      "expected_output": "Separate the node, real component and end-to-end responsibilities, with an observable disabled-state assertion.",
+      "files": [],
+      "assertions": [
+        "Assigns the pure function to Node and real redirect cookies to end-to-end testing.",
+        "Exercises an actual disabled button with invalid input.",
+        "Avoids duplicating the story happy path."
+      ]
+    }
+  ]
+}

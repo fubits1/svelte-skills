@@ -37,7 +37,7 @@ Vite discovered a dependency after the run started, re-optimized, and reloaded m
 
 Settings:
 
-- `optimizeDeps.entries`: list the files the scanner should start from (for Storybook: `.storybook/preview.ts` plus the `stories` globs from `.storybook/main.ts`, without the leading `../`)
+- Add the late import to the affected project's `optimizeDeps.include`. Only if Vite misses entry points, add `.storybook/preview.ts` and project-relative globs to `optimizeDeps.entries`. Keep `../src/**/*.stories.svelte` in `.storybook/main.ts` and use `src/**/*.stories.svelte` in Vite.
 - `optimizeDeps.include`: add each dependency named in the `dependency optimized:` or `dependencies optimized:` line (earlier Vite releases: the `✨ new dependencies optimized:` line), copied verbatim from your own imports
 - msw entry points in `optimizeDeps.include`: once the list names one, name every one your code imports, or narrow frames with `frame.protocol` instead of `instanceof`: `msw/browser` without `msw/experimental` loads two copies of msw's classes (`svelte-5:msw`)
 

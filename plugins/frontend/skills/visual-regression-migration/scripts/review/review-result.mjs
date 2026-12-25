@@ -20,7 +20,8 @@ export function identicalAdditionalImages(pair) {
 }
 
 export function reviewPassed(pair, category, allowThreshold = false) {
-	if (pair.captureStatus === 'attachment verification failed') return false
+	if (pair.captureStatus === 'attachment verification failed' || category === 'attachment verification failed') return false
+	if (pair.reason === 'Different or unknown target state' || pair.reason === 'Missing target state') return false
 	if (category === 'accepted by owner') return true
 	if (category === 'acceptance stale' || !identicalAdditionalImages(pair)) return false
 

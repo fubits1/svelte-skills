@@ -1,5 +1,5 @@
 const ENTER_FRAME = " >> internal:control=enter-frame";
-const SELECTOR_FIELDS = ["content", "terminal"];
+const SELECTOR_FIELDS = ["content", "terminal", "readySelector"];
 
 // Content inside an iframe is out of scope because no fixture records it. A selector
 // that enters a frame through Playwright's internal enter-frame syntax is cut back to

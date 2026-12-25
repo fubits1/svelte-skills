@@ -51,6 +51,14 @@ test("credential patterns are detected and removed from structured and inline ev
     "Authorization",
     "Proxy-Authorization",
     "token",
+    "password",
+    "passwd",
+    "apiKey",
+    "api_key",
+    "api-key",
+    "clientSecret",
+    "client_secret",
+    "client-secret",
     "x-auth-token",
     "X-CSRF-Token",
     "X-XSRF-Token",
@@ -63,6 +71,7 @@ test("credential patterns are detected and removed from structured and inline ev
       { headers: [[name, secret]] },
       { rawHeaders: ["accept", "text/plain", name, secret] },
       { headers: [{ name, value: secret }] },
+      { body: Buffer.from(JSON.stringify({ [name]: secret })).toString("base64") },
       { notes: ["timeout " + name + ": " + secret] },
       { error: "request failed " + name + "=" + secret },
     ]) {
@@ -70,6 +79,10 @@ test("credential patterns are detected and removed from structured and inline ev
       const output = JSON.stringify(redactData(input));
       assert.equal(output.includes(secret), false);
       assert.equal(containsCredential(output), false);
+      if (input.body) {
+        const { body } = redactFixture(input);
+        assert.deepEqual(JSON.parse(Buffer.from(body, "base64")), {});
+      }
     }
   }
   assert.equal(
@@ -89,6 +102,17 @@ test("credential patterns are detected and removed from structured and inline ev
     assert.equal(containsCredential(text), true);
     assert.equal(errorLine(text).includes(secret), false);
   }
+});
+
+test("replay preserves application selections, labels and named values", () => {
+  const data = {
+    selected: ["session", "reports"],
+    labels: [["session", "Session reports"], ["other", "Other"]],
+    fields: [{ name: "password", value: "Password label" }],
+  };
+  const body = Buffer.from(JSON.stringify(data)).toString("base64");
+  assert.deepEqual(redactFixture({ body }), { body });
+  assert.equal(containsCredential(JSON.stringify({ body })), false);
 });
 
 test("session responses drop opaque tokens and retain application fields", () => {

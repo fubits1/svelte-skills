@@ -4,7 +4,15 @@ import { resolve } from "node:path";
 
 import { reviewCategories } from "./acceptance.mjs";
 
-import { reviewPassed } from "./review-result.mjs";
+import { readVerifiedPng } from "../shared/evidence.mjs";
+import { reviewPassed, reviewPictures } from "./review-result.mjs";
+
+export function reportedAttachments(pair) {
+  return [
+    ...(pair.coverageAttachments ?? []),
+    ...reviewPictures(pair).flatMap(({ image }) => image?.attachments ?? []),
+  ];
+}
 
 export function acceptedFile() {
   return process.env.VRT_ACCEPTED || resolve("review", "accepted.json");
@@ -36,6 +44,7 @@ export function componentCoverage(
         : rows.find(
             (pair) =>
               categories[pair.key] !== "acceptance stale" &&
+              categories[pair.key] !== "attachment verification failed" &&
               pair.blank === false &&
               (pair.captureStatus ?? "captured") === "captured",
           )?.key;
@@ -62,6 +71,13 @@ export function counts(report, accepted = acceptedPairs(report)) {
     "Missing schedule or inventory",
   );
   const categories = reviewCategories(pairs, accepted);
+  for (const pair of pairs) {
+    try {
+      for (const { path, hash } of reportedAttachments(pair)) readVerifiedPng(path, hash);
+    } catch {
+      categories[pair.key] = accepted[pair.key] ? "acceptance stale" : "attachment verification failed";
+    }
+  }
   const proven = new Set(
     pairs
       .filter((pair) => reviewPassed(pair, categories[pair.key]))

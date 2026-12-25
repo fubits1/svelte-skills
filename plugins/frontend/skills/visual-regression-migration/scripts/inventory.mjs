@@ -36,13 +36,15 @@ function splitPaths(output) {
   return output.split("\0").filter(Boolean);
 }
 
+async function loadConfig(tree, file) {
+  return file ? (await import(pathToFileURL(path.resolve(tree, file)).href)).default : {};
+}
+
 async function createScopeMap(tree, configFile) {
   process.chdir(tree);
   const require = createRequire(path.resolve("package.json"));
   const { compile, preprocess } = require("svelte/compiler");
-  const config = configFile
-    ? (await import(pathToFileURL(path.resolve(configFile)).href)).default
-    : {};
+  const config = await loadConfig(".", configFile);
   const files = existsSync(".git")
     ? splitPaths(
         git(
@@ -140,6 +142,16 @@ function uniqueScopes(map, owners, file, exists) {
     );
   }
   return map[file];
+}
+
+export async function componentHasStyle(tree, file) {
+  const { parse, preprocess } = createRequire(path.join(tree, "package.json"))("svelte/compiler");
+  const config = await loadConfig(tree, process.env.VRT_SVELTE_CONFIG);
+  const filename = path.join(tree, file);
+  const source = readFileSync(filename, "utf8");
+  const processors = [config.preprocess ?? [], { style: () => ({ code: "" }) }].flat();
+  const stripped = await preprocess(source, processors, { filename });
+  return Boolean(parse(stripped.code, { modern: true }).css);
 }
 
 async function inventory(
@@ -245,14 +257,7 @@ async function inventory(
     assert(baseExists || candidateExists, "Unknown component " + file);
     let candidateHasStyle;
     if (candidateExists && file.endsWith(".svelte")) {
-      const { parse, preprocess } = createRequire(
-        path.join(tree, "package.json"),
-      )("svelte/compiler");
-      const source = readFileSync(path.join(tree, file), "utf8");
-      const stripped = await preprocess(source, {
-        style: () => ({ code: "" }),
-      });
-      candidateHasStyle = Boolean(parse(stripped.code, { modern: true }).css);
+      candidateHasStyle = await componentHasStyle(tree, file);
     }
     inventory.push({
       file,
@@ -271,14 +276,14 @@ async function inventory(
   return inventory;
 }
 
-if (args[0] === "--scopes") {
+if (import.meta.main && args[0] === "--scopes") {
   assert(
     args.length === 3 || args.length === 4,
     "Usage: inventory.mjs --scopes TREE OUT.json [SVELTE_CONFIG]",
   );
   const output = path.resolve(args[2]);
   save(output, await createScopeMap(args[1], args[3]));
-} else {
+} else if (import.meta.main) {
   assert(
     args.length >= 5 && args.length <= 7,
     "Usage: inventory.mjs BASE_REV CANDIDATE_ROOT BASE_SCOPES CANDIDATE_SCOPES OUT [IMPACT [EXCLUSIONS]]",

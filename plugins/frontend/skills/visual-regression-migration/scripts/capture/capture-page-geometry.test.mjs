@@ -495,12 +495,19 @@
       measureStory({ witness: panel, paintedOnly: true }).cropped,
       false,
     );
+    panel.style.position = "relative";
+    cell.style.position = "absolute";
+    cell.offsetParent = panel;
+    assert.equal(measureStory({ witness: panel, paintedOnly: true }).cropped, false);
     cell.style.position = "fixed";
     assert.equal(
       measureStory({ witness: panel, paintedOnly: true }).cropped,
       true,
     );
     cell.style.position = "static";
+    cell.getBoundingClientRect = () => rect(95);
+    assert.equal(measureStory({ witness: panel, paintedOnly: true }).region.width, 90);
+    cell.getBoundingClientRect = () => rect(12000);
     panel.style.overflowX = "visible";
     assert.equal(
       measureStory({ witness: panel, paintedOnly: true }).cropped,
@@ -1223,16 +1230,16 @@
         });
         await side.capture();
         assert.equal(side.maskOptions.length, 1);
-        assert.deepEqual(
-          side.maskOptions[0].map((locator) => [
-            locator.selector,
-            Boolean(locator.narrowed),
-          ]),
-          [
-            [selector, false],
-            ['svg:has([id^="__lottie_element"])', false],
-          ],
-        );
+        assert.ok(side.viewportMasks.length);
+        for (const masks of [...side.viewportMasks, ...side.maskOptions]) {
+          assert.deepEqual(
+            masks.map((locator) => [locator.selector, Boolean(locator.narrowed)]),
+            [
+              [selector, false],
+              ['svg:has([id^="__lottie_element"])', false],
+            ],
+          );
+        }
       },
     );
   }
@@ -2052,7 +2059,7 @@
       shot
         .replace(/\s+/g, " ")
         .includes(
-          "...viewportShotOptions(screenshotPath), mask: screenshotMasks(page)",
+          "...viewportShotOptions(screenshotPath), mask: screenshotMasks(page, entry.masks)",
         ),
     );
   });

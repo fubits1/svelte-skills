@@ -131,17 +131,21 @@ export function changedQueries(base, candidate, inputs) {
 						touched = hit(ancestor.source.start.line, opening)
 					}
 					const media = []
-					for (let parent = rule.parent; parent; parent = parent.parent)
-						if (parent.type === 'atrule' && parent.name.toLowerCase() === 'media') {
-							media.unshift(parent.params)
-						}
+					const containers = []
+					for (let parent = rule.parent; parent; parent = parent.parent) {
+						if (parent.type !== 'atrule') continue
+
+						if (parent.name.toLowerCase() === 'media') media.unshift(parent.params)
+						if (parent.name.toLowerCase() === 'container') containers.unshift(parent.params)
+					}
 					if (touched) {
 						found.push({
 							file,
 							side: side === 0 ? 'base' : 'candidate',
 							type: rule.name.toLowerCase(),
 							query: rule.params,
-							...(media.length && { media })
+							...(media.length && { media }),
+							...(containers.length && { containers })
 						})
 					}
 				})
@@ -163,7 +167,7 @@ export function selectedWidths(widths) {
 export function deriveWidths(entry, queries, settings) {
 	const widths = selectedWidths(entry.widths)
 	const uncovered = []
-	const containers = new Map()
+	const probes = new Map([['[]', []]])
 	for (const rule of queries) {
 		const { file, side, type, query } = rule
 		const owners = settings.entriesByFile?.[file]
@@ -175,10 +179,19 @@ export function deriveWidths(entry, queries, settings) {
 		const media = [...(rule.media ?? [])]
 		if (type === 'media') media.push(query)
 
-		const name = query.match(containerName)?.[0].trim() ?? '*'
-		const container = settings.containers?.[entry.id]?.[name]
-		if (type === 'container') {
-			assert(container?.selector, 'Supply query container for ' + file + ': ' + query)
+		const conditions = [...(rule.containers ?? [])]
+		if (type === 'container') conditions.push(query)
+
+		const containers = new Map()
+		for (const condition of conditions) {
+			const resolved = resolve(condition)
+			const name = resolved.match(containerName)?.[0].trim() ?? '*'
+			const container = settings.containers?.[entry.id]?.[name]
+			assert(container?.selector, 'Supply query container for ' + file + ': ' + condition)
+			const sizes = containers.get(container.selector) ?? widths
+			containers.set(container.selector, sizes.filter((width) =>
+				matches(resolved.replace(containerName, ''), width, 'screen', container.fontSize ?? rem, rem)
+			))
 		}
 
 		const mediaMatch = widths.some((width) =>
@@ -188,31 +201,20 @@ export function deriveWidths(entry, queries, settings) {
 					.every(Boolean)
 			)
 		)
-		const sizes =
-			type === 'container'
-				? widths.filter((width) =>
-						matches(
-							resolve(query).replace(containerName, ''),
-							width,
-							'screen',
-							container.fontSize ?? rem,
-							rem
-						)
-					)
-				: widths
-		if (!mediaMatch || !sizes.length) uncovered.push({ entry: entry.id, ...rule })
-		else if (type === 'container') {
-			const values = containers.get(container.selector) ?? new Set()
-			for (const size of sizes) values.add(size)
-			containers.set(container.selector, values)
+		const groups = [...containers]
+		if (!mediaMatch || groups.some(([, sizes]) => !sizes.length)) {
+			uncovered.push({ entry: entry.id, ...rule })
+			continue
+		}
+
+		const count = Math.max(0, ...groups.map(([, sizes]) => sizes.length))
+		for (let index = 0; index < count; index++) {
+			const probe = groups.map(([selector, sizes]) => ({
+				selector,
+				width: sizes[index % sizes.length]
+			}))
+			probes.set(JSON.stringify(probe), probe)
 		}
 	}
-	let probes = [[]]
-	for (const [selector, sizes] of containers)
-		probes = probes.flatMap((group) =>
-			Array.from(sizes, (width) => [...group, { selector, width }])
-		)
-	if (containers.size) probes.unshift([])
-
-	return { widths, probes, uncovered }
+	return { widths, probes: [...probes.values()], uncovered }
 }

@@ -26,6 +26,7 @@ function onlyReviewedWitnessesDiffer(pair) {
   }
   const {
     witnesses,
+    servedBuild,
     overlayNotice,
     overlayHash,
     viewportHash,
@@ -34,6 +35,7 @@ function onlyReviewedWitnessesDiffer(pair) {
   } = base;
   const {
     witnesses: compared,
+    servedBuild: candidateBuild,
     overlayNotice: notice,
     overlayHash: overlay,
     viewportHash: viewport,
@@ -182,7 +184,6 @@ function imageBinding(pair, allowBlank = false) {
   } else if (
     pair.reason &&
     ![
-      "Different or unknown target state",
       "Original capture pixels differ",
       "Companion capture pixels differ",
     ].includes(pair.reason)
@@ -291,10 +292,7 @@ export function reviewCategories(pairs, decisions) {
     else if (accepted && !(binding && reviewPassed(pair))) {
       categories[pair.key] = "acceptance stale";
     }
-    else if (
-      !pair.reason ||
-      pair.reason === "Companion capture pixels differ"
-    ) {
+    else if (!pair.reason && pair.group !== "Below accuracy threshold") {
       const differing = additionalImages(pair).reduce(
         (sum, image) => sum + image?.differing,
         pair.differing,

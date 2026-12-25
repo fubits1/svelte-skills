@@ -107,7 +107,9 @@ async function installStill(img, { png, width, height, source }) {
   }
   const still = new Image();
   still.src = png;
-  await still.decode();
+  await still.decode().catch((cause) => {
+    throw Error("Cannot decode GIF still. Check whether CSP img-src allows data: images.", { cause });
+  });
   const content = 'url("' + png + '")';
   const hadStyle = img.hasAttribute("style");
   const old = img.style.getPropertyValue("content");
@@ -223,18 +225,18 @@ export async function withGifPins(
             }),
           );
         }
-        assert(
-          // A GIF that appeared after the pins were installed has no pin; the inventory comparison reports it.
-          (!install && !pins[index]) ||
-            (await pins[index]?.evaluate((state) => state.verify())),
-          "GIF frame zero changed during capture",
-        );
       }
     }
     return observed;
   };
+  const verifyPins = async () => {
+    for (const pin of pins) {
+      assert(await pin.evaluate((state) => state.verify()), "GIF frame zero changed during capture");
+    }
+  };
   try {
     evidence.gifPins = await inventory(true);
+    await verifyPins();
     if (!sampled && session.expected !== undefined) {
       assert.equal(
         evidence.gifPins.length,
@@ -247,6 +249,7 @@ export async function withGifPins(
     if (!isDeepStrictEqual(after, evidence.gifPins)) {
       throw inventoryChange(after, evidence.gifPins, name, sampled);
     }
+    await verifyPins();
     return png;
   } finally {
     try {

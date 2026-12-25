@@ -1020,8 +1020,9 @@
         abort: () => {
           result = "abort";
         },
-        continue: () => {
-          result = "continue";
+        fetch: (options) => context.request.get(options.url, options),
+        fulfill: ({ response }) => {
+          result = response.status();
         },
       });
       return result;
@@ -1173,7 +1174,7 @@
     const probe = await story();
     assert.equal(
       await probe.route("/mockServiceWorker.js", "script"),
-      "continue",
+      200,
     );
     for (const response of [
       { status: 404, mime: "text/javascript" },

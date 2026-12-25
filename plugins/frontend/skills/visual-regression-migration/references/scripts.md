@@ -46,7 +46,7 @@ Use Node 25 or newer for `import.meta.main` and the `Uint8Array` base64 methods.
 
 Use the project's Node version to build each checkout, and install its dependencies with the project's package manager and lockfile (for example `pnpm install --frozen-lockfile`). Run the copied scripts with Node 25 or newer. Capture needs `lsof` on PATH, so it runs on macOS and Linux. For a transitive Sharp or postcss-scss install, set `VRT_SHARP` or `VRT_SCSS_PARSER` to the absolute package directory.
 
-Use the worktree example only for authorized, committed inputs. For a working copy, preserve the actual patch and local files. Resolve both revisions before creating a checkout. The candidate defaults to the starting HEAD. For the parent of a named file change, match the change in `git log --follow -p -- <path>` and take its first parent. An explicitly isolated change uses the matching commit as candidate. Record the matched patch, both full SHAs and the reasoning in the run notes. Set `PROJECT`, `BASE` and `RUN` to fresh paths in an ignored workspace directory outside `VRT_INPUTS`, then run from the repository root (the example `VRT_INPUTS` fits a SvelteKit project):
+Use the worktree example only for authorized, committed inputs. For a working copy, preserve the actual patch and local files. Resolve both revisions before creating a checkout. The candidate defaults to the starting HEAD. For the parent of a named file change, match the change in `git log --follow -p -- <path>` and take its first parent. An explicitly isolated change uses the matching commit as candidate. Record the matched patch, both full SHAs and the reasoning in the run notes. Set `PROJECT`, `BASE` and `RUN` to fresh paths in an ignored workspace directory outside `VRT_INPUTS`, then run from the repository root using your actual paths:
 
 ```sh
 REPO=$PWD
@@ -58,11 +58,11 @@ git -C "$PROJECT" rev-parse HEAD
 git -C "$REPO" diff --name-status --find-renames "$BASE_REV" "$CANDIDATE_REV"
 export VRT_PROJECT="$PROJECT"
 export VRT_BASE="$BASE"
-export VRT_INPUTS='["src","static","public",".storybook","package.json","pnpm-lock.yaml","vite.config.ts","svelte.config.mjs"]'
+export VRT_INPUTS='["src","static",".storybook","package.json","pnpm-lock.yaml","vite.config.ts","svelte.config.mjs"]'
 df -h "$RUN"
 ```
 
-`VRT_PROJECT` always points to the candidate, including during base controls. `VRT_INPUTS` lists every served source directory, asset directory and build config, without analysis-only scripts.
+`VRT_PROJECT` always points to the candidate, including during base controls. Include all served sources, assets and build configs in `VRT_INPUTS`. Omit absent paths and analysis scripts. Each entry needs tracked or approved files.
 
 For an archive or plain copy, skip the worktree commands, save its full source SHA as `BASE_REV` (`git get-tar-commit-id` for a Git tar archive) and set `VRT_BASE` to the copy. By default, inventory and capture reject baseline drift. For approved exceptions, keep the pristine base and record the reason, side, path and hash of each replacement or explicit deletion. Check `tree-identity.mjs` against the `VRT_BASE_OVERRIDES` JSON file. Separate shared fixture repairs from the change being measured. Check the resulting diff before capture.
 
@@ -75,7 +75,7 @@ Build each scope map with that tree's compiler config. The map lists unique visi
 ```sh
 node scripts/inventory.mjs --scopes "$BASE" "$RUN/base-scopes.json" svelte.config.mjs
 node scripts/inventory.mjs --scopes "$PROJECT" "$RUN/candidate-scopes.json" svelte.config.mjs
-node scripts/inventory.mjs "$BASE_REV" "$PROJECT" "$RUN/base-scopes.json" "$RUN/candidate-scopes.json" "$RUN/targets.json" "$RUN/impact.json"
+VRT_SVELTE_CONFIG=svelte.config.mjs node scripts/inventory.mjs "$BASE_REV" "$PROJECT" "$RUN/base-scopes.json" "$RUN/candidate-scopes.json" "$RUN/targets.json" "$RUN/impact.json"
 ```
 
 `impact.json` maps each changed shared input to its traced consumers, for example `{"src/theme.css":["src/Card.svelte","src/Menu.svelte"]}`. Every changed Svelte component enters the inventory, including markup-only edits. To exclude targets, pass a further JSON file mapping exact target paths to nonempty reasons after the impact file (`{}` for a component-only diff). The score report lists them under `exclusions`. When the migration's history holds an intermediate change that the endpoint diff lacks, add its targets with verified scope arrays to a new inventory file and use it for controls and scoring.
@@ -116,7 +116,7 @@ For supervised batches, surface failures and completed scores as they happen thr
 
 ```sh
 tail -n 0 -F "$CHAIN_LOG" | rg --line-buffered -i '×|FAIL|(?:exit(?:ed)?(?: (?:code|status))?|status)[ =:]+[1-9]|missing PNG|ENOENT.*\.png|(?:identity|inventory|inputs|worktree|harness).*(?:abort|differ|chang|mismatch)|(?:abort|mismatch).*(?:identity|inventory)|Execution context was destroyed'
-node scripts/proof-watch.mjs "$RUN/current-report.json" "$RUN/last-stats.json"
+VRT_ACCEPTED="$RUN/accepted.json" node scripts/proof-watch.mjs "$RUN/current-report.json" "$RUN/last-stats.json"
 ```
 
 When using these commands, verify that both watches reach the operator, so a stopped chain cannot look like a smaller successful run. The stats watch keeps a checkpoint for deltas across restarts and prints the [stats table](lessons.md#score-and-report) on each fresh score, so the score chain must publish each finished report atomically at the watched path. Show the stats table on each score update. On an alert or a stall in scored pairs, inspect the first failed row, preserve its evidence and continue healthy rows.
@@ -155,7 +155,7 @@ A navigation-destroyed or incomplete row remains failed. Keep Vite stdout and st
 
 ## Bundled offline scoring
 
-Use an absolute `$RUN` path. Save the owner's decisions in `$RUN/accepted.json` before scoring, or save `{}` there if none apply. Keep that file unchanged through review. Without `VRT_ACCEPTED`, `acceptedFile()` in `coverage.mjs` looks for `review/accepted.json` in each command's working directory.
+Freeze `$RUN/accepted.json` (`{}` initially). After scoring, run `node scripts/owner-review.mjs` with `VRT_REPORT` set below and `VRT_ACCEPTED` pointing to a writable copy. Keep the link private. To rescore, freeze that copy, substitute its path and a fresh output directory below, then restart the watch and Vitest with those same decisions.
 
 Score the full plan, including unsupported rows, with comma-separated capture directories per side. Captures without state, note or content-box sidecar evidence stay unproven. The default is exact equality. Only for a pre-agreed lower threshold, append the percentage and `--allow-threshold`, for example `99.9 --allow-threshold`.
 
@@ -184,8 +184,7 @@ For an existing run, point `VRT_ACCEPTED` at the same absolute decisions file us
 From the consuming project's root, start a private local session with Vitest, `@vitest/ui`, `@vitest/browser-playwright` and matching Chromium. Use the project's test command or this pnpm example.
 
 ```sh
-export VRT_ACCEPTED="$RUN/accepted.json"
-pnpm exec vitest --ui --config "$HARNESS/scripts/vitest.compare.config.mjs"
+pnpm exec vitest --ui --watch --config "$HARNESS/scripts/vitest.compare.config.mjs"
 ```
 
 1. Confirm the run. For selected keys, filter by `tag:review`. Open the test’s labeled comparison for the changed view (for example, the scroll companion). Drag its slider between reference (before) and actual (after), then inspect the diff.

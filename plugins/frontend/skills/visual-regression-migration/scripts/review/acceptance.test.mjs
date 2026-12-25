@@ -118,6 +118,9 @@ test("owner decisions watch both phases, companions and story geometry", async (
     "initial-" + role + ".json",
     ...["initial", "viewport", "overlay", "final", "final-viewport"].map((name) => name + "-" + role + ".png"),
   ]);
+  for (const name of ["initial", "viewport", "overlay", "final", "final-viewport"]) {
+    expected.push(name + "-diff.png");
+  }
   assert.deepEqual(getBindingFiles(row).sort(), expected.sort());
   const noted = { ...createImage("request"), notes: { base: [{ kind: "failed-request" }] } };
   assert.ok(getBindingFiles(noted).includes("request-actual.json"));
@@ -261,6 +264,7 @@ test("a witness that keeps its text and moves with a reviewed heading change sti
       base: evidence(105, 186, "a"),
       candidate: {
         ...evidence(81, 162, "b"),
+        servedBuild: { revision: "b".repeat(40), served: ["app.css"] },
         overlayHash: viewport.attachments[1].hash,
         viewportHash: viewport.attachments[1].hash,
       },
@@ -439,6 +443,32 @@ test("a legacy decision cannot cover a recovery whose final phase lacks the nati
     0,
     "acceptance stale",
   );
+});
+
+test("a previous image approval cannot waive a different target state", () => {
+  const row = { ...companionPair, reason: "Different or unknown target state" };
+  assert.equal(bindingFor(row), undefined);
+  check(row, fullDecision, 0, "acceptance stale");
+});
+
+test("an undecided exact match loses proof when a reported PNG changes or disappears", (t) => {
+  const directory = mkdtempSync(join(import.meta.dirname, "probe-"));
+  t.after(() => rmSync(directory, { recursive: true }));
+  const path = join(directory, "actual.png");
+  copyFileSync(reference.path, path);
+  const row = { ...pair, passed: true, differing: 0, attachments: [reference, { ...actual, path, hash: reference.hash }] };
+  check(row, undefined, 1, undefined);
+  copyFileSync(attachment("actual", "changed").path, path);
+  check(row, undefined, 0, "attachment verification failed");
+  rmSync(path);
+  check(row, undefined, 0, "attachment verification failed");
+});
+
+test("below-threshold pixels keep the scorer's failure group", () => {
+  for (const row of [{ ...pair, group: "Below accuracy threshold" }, companionPair]) {
+    const report = { proofVersion: 3, pairs: [row], witnesses: { Component: ["sample"] } };
+    assert.equal(counts(report, {}).categories.sample, undefined);
+  }
 });
 
 test("one differing pixel fails with its count visible", () => {

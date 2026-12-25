@@ -32,9 +32,9 @@
     });
     t.mock.method(fs, "realpathSync", (name) => name);
     t.mock.method(fs, "existsSync", (name) => name === path.join(base, ".git"));
-    t.mock.method(fs, "lstatSync", (name) => ({
-      isFile: () => files.has(name),
-    }));
+    t.mock.method(fs, "lstatSync", (name) =>
+      files.has(name) ? { isFile: () => true } : undefined,
+    );
     t.mock.method(fs, "readFileSync", (name) =>
       name === manifest ? JSON.stringify(entries) : files.get(name),
     );
@@ -59,7 +59,7 @@
         case "diff":
           return Buffer.from(
             flags.includes("--name-only") &&
-              !files.get(path.join(base, file)).equals(revisionBytes)
+              !files.get(path.join(base, file))?.equals(revisionBytes)
               ? file + "\0"
               : "",
           );
@@ -155,6 +155,24 @@
       assert.throws(identify, /Base inputs differ from BASE_REV/);
     });
   }
+
+  test("base at BASE_REV ignores a candidate-only addition", (t) => {
+    const { entry, identify } = baseWithChange(t, "src/Card.svelte", revisionBytes);
+    delete entry.modified;
+    assert.deepEqual(identify(), []);
+  });
+
+  test("base deletion requires an explicit owner ruling and an absent file", (t) => {
+    const file = "src/Card.svelte";
+    const { identify, files, base, entries } = baseWithChange(t, file);
+    files.delete(path.join(base, file));
+    assert.throws(identify, /Base inputs differ/);
+    const ruling = { path: file, source: "owner-ruling", deleted: true };
+    entries.push(ruling);
+    assert.deepEqual(identify(), [ruling]);
+    files.set(path.join(base, file), Buffer.from("still present"));
+    assert.throws(identify, /Expected a deleted base input/);
+  });
 
   test("base accepts the copied candidate SVG addition", (t) => {
     const { identify, entry } = baseWithChange(

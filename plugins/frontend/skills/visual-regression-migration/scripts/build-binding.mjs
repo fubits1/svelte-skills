@@ -2,6 +2,7 @@ import { protectCli, writeDiagnostic } from './shared/redaction.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { join, relative, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { digest } from './shared/evidence.mjs'
@@ -9,8 +10,17 @@ import { identifyTree } from './plan/tree-identity.mjs'
 
 protectCli(import.meta.main)
 
+const importTarget = /^(?:url\(\s*)?(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|((?:\\.|[^\s)\\])+))/i
+
 export function stylesheetEvidence(css) {
-	return { sha256: digest(css), imports: [...css.matchAll(/@import\s+url\(['"]([^'"]+)['"]\)/g)].map(match => match[1]) }
+	const require = createRequire(resolve(process.env.VRT_PROJECT ?? '.', 'package.json'))
+	const parser = require(process.env.VRT_SCSS_PARSER || 'postcss-scss')
+	const imports = []
+	parser.parse(css).walkAtRules(/^import$/i, rule => {
+		const [, double, single, bare] = rule.params.match(importTarget)
+		imports.push(double ?? single ?? bare)
+	})
+	return { sha256: digest(css), imports }
 }
 
 export function buildBinding(tree, revision, output, manifest) {

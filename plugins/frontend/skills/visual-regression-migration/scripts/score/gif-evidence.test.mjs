@@ -64,11 +64,9 @@ function animatedGif(secondIndex, delay, loop) {
   const bytes = animatedGif(1, 5, 0);
   const still = await sharp(bytes).png().toBuffer();
 
-  // One visible GIF whose bounds move once, while the first screenshot of a sampled shot is taken.
-  async function shoot(name, movesOnAttempt) {
+  async function shoot(name, movesOnAttempt, decode = async () => {}) {
     const source = "https://capture.invalid/loader";
     const metadata = await sharp(bytes).metadata();
-    let style;
     const img = {
       currentSrc: source,
       naturalWidth: metadata.width,
@@ -81,7 +79,7 @@ function animatedGif(secondIndex, delay, loop) {
         getPropertyValue: () => "",
         getPropertyPriority: () => "",
         setProperty(_, content) {
-          style = content;
+          this.content = content;
         },
       },
     };
@@ -92,24 +90,27 @@ function animatedGif(secondIndex, delay, loop) {
       height: metadata.height,
     };
     const handle = {
+      img,
       boundingBox: () => ({ ...bounds }),
-      evaluate: (fn) => fn(img),
+      evaluate(fn) { return fn(this.img); },
       dispose() {},
       async evaluateHandle(fn, input) {
         const { runInNewContext } = await import("node:vm");
         const state = await runInNewContext("(" + fn + ")(img, input)", {
-          img,
+          img: this.img,
           input,
-          Image: class {
-            async decode() {}
-          },
-          getComputedStyle: () => ({ content: style || "normal" }),
+          Image: class { decode = decode; },
+          getComputedStyle: () => ({ content: this.img.style.content || "normal" }),
         });
         return { evaluate: (callback) => callback(state), dispose() {} };
       },
     };
+    const images = [handle];
+    if (movesOnAttempt === "remove-first") {
+      images.push({ ...handle, img: { ...img, style: { ...img.style } } });
+    }
     const page = {
-      frames: () => [{ locator: () => ({ elementHandles: () => [handle] }) }],
+      frames: () => [{ locator: () => ({ elementHandles: () => [...images] }) }],
       on(_, listener) {
         const request = {
           url: () => source,
@@ -136,6 +137,7 @@ function animatedGif(secondIndex, delay, loop) {
     };
     let attempt = 0;
     page.screenshot = () => {
+      if (movesOnAttempt === "remove-first" && attempt === 0) images.shift().img.isConnected = false;
       if (movesOnAttempt === "always" || attempt === movesOnAttempt) bounds.x += 5;
 
       attempt++;
@@ -155,6 +157,18 @@ function animatedGif(secondIndex, delay, loop) {
     await run.stable();
     assert.equal(run.attempts(), 4);
     assert.equal(run.records.overlay.gifPins.length, 1);
+  });
+
+  test("a blocked replacement identifies the GIF still", async () => {
+    const run = await shoot("main", 0, async () => { throw Error("EncodingError"); });
+    await assert.rejects(run.stable(), /GIF still.*img-src/);
+  });
+
+  test("a sampled viewport retries when the first of two GIFs disappears", async () => {
+    const run = await shoot("viewport", "remove-first");
+    await run.stable();
+    assert.equal(run.attempts(), 4);
+    assert.equal(run.records.viewport.gifPins.length, 1);
   });
 
   test("a scheduled main shot stays fatal when its GIF inventory changes, naming the field", async () => {

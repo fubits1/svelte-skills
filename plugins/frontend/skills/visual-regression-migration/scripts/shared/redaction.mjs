@@ -3,8 +3,9 @@ import { isUtf8 } from "node:buffer";
 import { writeFileSync } from "node:fs";
 
 const field =
-  "(?:cookies?|set[-_]?cookies?2?|authorization|proxy-authorization|x-(?:auth|csrf|xsrf)[\\w-]*|x-api-key|x-access-token|jsessionid|session(?:[_-]?id)?|remember[-_]?me|(?:(?:access|refresh)[_-]?)?token)";
+  "(?:password|passwd|api[_-]?key|client[_-]?secret|cookies?|set[-_]?cookies?2?|authorization|proxy-authorization|x-(?:auth|csrf|xsrf)[\\w-]*|x-api-key|x-access-token|jsessionid|session(?:[_-]?id)?|remember[-_]?me|(?:(?:access|refresh)[_-]?)?token)";
 const privateField = new RegExp("^" + field + "$", "i");
+const headerContainer = /^(?:rawHeaders|headers)$/i;
 const assignment = new RegExp(
   '(?<![\\w-])["\\x27]?' +
     field +
@@ -96,10 +97,17 @@ function encoded(text) {
     : Buffer.from(safe, encoding).toString("base64");
 }
 
+function privateHeader(item) {
+  const name = Array.isArray(item) ? item[0] : item?.name;
+  return typeof name === "string" && privateField.test(name);
+}
+
 function sanitize(value, key, fixture) {
   if (Array.isArray(value)) {
+    if (!headerContainer.test(key)) {
+      return value.map((item) => sanitize(item, key, fixture));
+    }
     if (
-      /^(?:rawHeaders|headers)$/i.test(key) &&
       value.length % 2 === 0 &&
       value.every((item) => typeof item === "string")
     ) {
@@ -107,23 +115,8 @@ function sanitize(value, key, fixture) {
         .filter((_, index) => !privateField.test(value[index - (index % 2)]))
         .map(redactText);
     }
-    if (
-      typeof value[0] === "string" &&
-      privateField.test(value[0]) &&
-      value.length === 2
-    ) {
-      return [];
-    }
     return value
-      .filter(
-        (item) =>
-          !(
-            Array.isArray(item) &&
-            typeof item[0] === "string" &&
-            privateField.test(item[0])
-          ) &&
-          !(typeof item?.name === "string" && privateField.test(item.name)),
-      )
+      .filter((item) => !privateHeader(item))
       .map((item) => sanitize(item, key, fixture));
   }
   if (value && typeof value === "object") {
@@ -138,8 +131,8 @@ function sanitize(value, key, fixture) {
             !privateField.test(name) &&
             !(
               name === "value" &&
-              typeof value.name === "string" &&
-              privateField.test(value.name)
+              headerContainer.test(key) &&
+              privateHeader(value)
             ),
         )
         .map(([name, item]) => [
@@ -209,7 +202,7 @@ export function protectCli(main) {
 }
 
 const indicators =
-  /cookie|authorization|x-(?:auth|csrf|xsrf|api-key|access-token)|session|remember[-_]?me|token|bearer|eyJ|\/\/[^\s/@?#]+@|[?&;](?:password|passwd|token|api[_-]?key|client[_-]?secret)=/i;
+  /cookie|authorization|x-(?:auth|csrf|xsrf|api-key|access-token)|session|remember[-_]?me|token|bearer|eyJ|\/\/[^\s/@?#]+@|password|passwd|api[_-]?key|client[_-]?secret/i;
 
 function containsText(text) {
   if (!indicators.test(text)) return false;
@@ -230,14 +223,13 @@ function containsText(text) {
 }
 
 export function containsCredential(text) {
-  if (containsText(text)) return true;
-  if (!/^\s*[\[{]/.test(text)) return false;
+  if (!/^\s*[\[{]/.test(text)) return containsText(text);
 
   let value;
   try {
     value = JSON.parse(text);
   } catch {
-    return false;
+    return containsText(text);
   }
   function inspect(item, key) {
     if (typeof item === "string") {
@@ -253,37 +245,25 @@ export function containsCredential(text) {
       return false;
     }
     if (!item || typeof item !== "object") return false;
-    if (
-      typeof item.name === "string" &&
-      privateField.test(item.name) &&
-      item.value
-    ) {
-      return true;
-    }
-    if (
-      /^(?:rawHeaders|headers)$/i.test(key) &&
-      Array.isArray(item) &&
-      item.some(
-        (name, index) =>
-          index % 2 === 0 &&
-          typeof name === "string" &&
-          privateField.test(name) &&
-          item[index + 1],
-      )
-    ) {
-      return true;
-    }
-    if (
-      Array.isArray(item) &&
-      typeof item[0] === "string" &&
-      privateField.test(item[0]) &&
-      item[1]
-    ) {
-      return true;
+    if (headerContainer.test(key)) {
+      if (Array.isArray(item)) {
+        return item.some(
+          (entry, index) =>
+            privateHeader(entry) ||
+            (index % 2 === 0 &&
+              typeof entry === "string" &&
+              privateField.test(entry) &&
+              item[index + 1]) ||
+            inspect(entry, index),
+        );
+      }
+      if (privateHeader(item) && item.value) return true;
     }
     return Object.entries(item).some(
       ([name, child]) =>
-        (privateField.test(name) && Boolean(child)) || inspect(child, name),
+        containsText(name) ||
+        (privateField.test(name) && Boolean(child)) ||
+        inspect(child, name),
     );
   }
   return inspect(value, "");

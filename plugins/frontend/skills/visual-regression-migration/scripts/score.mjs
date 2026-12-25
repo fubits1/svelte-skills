@@ -540,10 +540,11 @@ export async function score(
 					(result.differing && mainPins ? await pinnedPixelProblem(base, candidate) : undefined) ??
 					ownerPairProblem(
 						entry,
-						comparable(ownerEvidence.base),
-						comparable(ownerEvidence.candidate),
+						ownerEvidence.base,
+						ownerEvidence.candidate,
 						result.differing,
-						phase
+						phase,
+						comparable
 					)
 				const pixelProblem =
 					result.differing && mainPins
@@ -573,15 +574,14 @@ export async function score(
 					(Object.values(companions).some((image) => image.blank)
 						? 'Blank companion capture'
 						: undefined) ??
+					(!sameState ? 'Different or unknown target state' : undefined) ??
 					captureProblem ??
 					(result.blank
 						? 'Blank content box'
-						: !sameState
-							? 'Different or unknown target state'
-							: (pixelProblem ??
-								(result.differing === 0 || result.percent >= threshold
-									? storyTargetSizeProblem(base.record, candidate.record, entry)
-									: undefined)))
+						: pixelProblem) ??
+					(result.differing === 0 || result.percent >= threshold
+						? storyTargetSizeProblem(base.record, candidate.record, entry)
+						: undefined)
 				const passed =
 					!reason && (threshold === 100 ? result.differing === 0 : result.percent >= threshold)
 				pairs.push({

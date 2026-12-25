@@ -664,11 +664,11 @@
     });
     const sidecar = path.join(right, entry.key + ".json");
     const record = readJson(sidecar);
-    async function compare(name, bytes) {
+    async function compare(name, bytes, observations) {
       writeFileSync(path.join(right, entry.key + ".viewport.png"), bytes);
       save(sidecar, {
         ...record,
-        ownerEvidence: { ...record.ownerEvidence, viewportHash: digest(bytes) },
+        ownerEvidence: { ...record.ownerEvidence, ...observations, viewportHash: digest(bytes) },
       });
       return (
         await score(
@@ -684,6 +684,10 @@
         )
       ).pairs[0];
     }
+    const settled = await compare("settled", png, {
+      loadersBefore: [], loadersAfter: [], loaderWaits: [{ count: 1 }],
+    });
+    assert.equal(settled.reason, undefined);
     const sidebar = await compare("sidebar", await dot(png, 0, 1, "blue"));
     assert.equal(sidebar.differing, 0);
     assert.equal(sidebar.companions.viewport.differing, 0);

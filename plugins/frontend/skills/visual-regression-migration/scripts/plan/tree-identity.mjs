@@ -278,17 +278,12 @@ export function identifyTree(tree, expectedCommit, workspace) {
           .map((entry) => entry.path),
       );
       baseOverrides = baseOverrides.filter((entry) => {
-        if (entry.source === "candidate-worktree" && entry.deleted === true) return false;
-        if (
-          entry.source !== "candidate-worktree" ||
-          entry.modified !== true ||
-          entry.commit !== undefined
-        ) {
-          return true;
-        }
+        if (entry.source !== "candidate-worktree" || entry.commit !== undefined) return true;
+        if (entry.deleted === true || !changed.includes(entry.path)) return false;
+        if (entry.modified !== true) return true;
+
         return (
           !baseSources.has(entry.path) &&
-          changed.includes(entry.path) &&
           (entry.path.endsWith(".stories.svelte") ||
             /(?:^|\/)stories\//.test(entry.path) ||
             entry.path.startsWith("src/storybook-helpers/"))
@@ -304,7 +299,7 @@ export function identifyTree(tree, expectedCommit, workspace) {
           .map((entry) => entry.path),
       );
       const historical = new Set();
-      for (const { path: file, commit, source, sha256 } of baseOverrides) {
+      for (const { path: file, commit, source, sha256, deleted } of baseOverrides) {
         const superseded = commit !== undefined && rulings.has(file);
         const seen = superseded ? historical : allowed;
         assert(
@@ -312,6 +307,16 @@ export function identifyTree(tree, expectedCommit, workspace) {
           "Unknown or duplicate base override: " + file,
         );
         const filename = path.join(tree, file);
+        if (deleted === true) {
+          assert(
+            source === "owner-ruling" && commit === undefined && sha256 === undefined &&
+              changed.includes(file) && !lstatSync(filename, { throwIfNoEntry: false }),
+            "Expected a deleted base input: " + file,
+          );
+          seen.add(file);
+          continue;
+        }
+
         assert(
           realpathSync(filename) === filename && lstatSync(filename).isFile(),
           "Expected a regular base override: " + file,

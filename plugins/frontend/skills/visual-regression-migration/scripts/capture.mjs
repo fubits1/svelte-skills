@@ -329,6 +329,7 @@ async function capturePhase(
   let mapExclusion;
   let svelteKitPayload;
   let record;
+  let geometry;
   const errors = [];
   const fixtureObservation = {};
   const recordedResponses = new WeakMap();
@@ -398,9 +399,10 @@ async function capturePhase(
         }
       }
       errors.push(
-        identifyFrameMask(note, request, story && entry.masks).catch(
-          () => note,
-        ),
+        boundedCleanup(
+          "frame mask probe",
+          identifyFrameMask(note, request, story && entry.masks),
+        ).catch((error) => ({ ...note, diagnostic: errorLine(error.message) })),
       );
     };
     page.on("requestfailed", failedRequest);
@@ -465,6 +467,7 @@ async function capturePhase(
       evidence,
       screenshotRecords,
     );
+    geometry = { shotGeometry, contentBox, scopes };
     if (recording) save(fixtures, gifFile, gifSourceManifest(shotGeometry));
     else verifyGifSources(shotGeometry, expectedGifSources);
     if (evidence.witnesses?.length) {
@@ -618,12 +621,10 @@ async function capturePhase(
       mapExclusion,
       svelteKitPayload,
       pngHash: digest(png),
-      shotGeometry,
-      contentBox,
+      ...geometry,
       state: digest(state),
       notes: [...notes, ...(await Promise.all(errors)).filter(Boolean)],
       widthCheck,
-      scopes,
       mode: recording ? "record" : "replay",
     };
   } catch (error) {
@@ -687,6 +688,7 @@ async function capturePhase(
       phase,
       ownerEvidence: evidence,
       ok: false,
+      ...geometry,
       fixtureSource: entry.fixtureSource,
       mapExclusion,
       svelteKitPayload,
@@ -721,7 +723,7 @@ async function capturePhase(
     }
   }
   record = redactData(record);
-  if (!record.ok) printDiagnostic(process.stderr, entry.key, ...record.notes);
+  if (!record.ok) printDiagnostic(process.stderr, "FAIL", entry.key, ...record.notes);
 
   return record;
 }

@@ -44,6 +44,7 @@
       key,
       kind: "story",
       path: "/iframe.html?id=story-a--default",
+      masks: [".embed"],
       width: 1920,
       steps: [],
     }));
@@ -81,7 +82,16 @@
               throw new Error("opening page failed");
             }
             return {
-              on() {},
+              on(event, listener) {
+                if (key === "close" && event === "requestfailed") {
+                  listener({
+                    url: () => "http://localhost:4000/frame",
+                    method: () => "GET",
+                    resourceType: () => "document",
+                    frame: () => ({ parentFrame: () => true, frameElement: never }),
+                  });
+                }
+              },
               addInitScript() {},
               viewportSize: () => ({ width: 1920, height: 900 }),
               emulateMedia() {},
@@ -149,6 +159,8 @@
       API_PATHS: "/api/",
       STORY_URL: "http://localhost:4000",
     });
+    const diagnostics = [];
+    t.mock.method(process.stderr, "write", (line) => diagnostics.push(String(line)));
     const exitCode = process.exitCode;
     t.after(() => {
       process.exitCode = exitCode;
@@ -176,11 +188,16 @@
     for (const { key } of rows) {
       const record = JSON.parse(readFileSync(path.join(run, key + ".json")));
       assert.equal(record.ok, false);
+      assert.ok(diagnostics.some((line) => line.startsWith("FAIL " + key + " ")));
       assert.equal(
         record.notes[0],
         key === "newPage" ? "opening page failed" : failure,
       );
       if (key !== "last") assert.match(record.error, new RegExp(key, "i"));
+      if (key === "close") {
+        const probe = record.notes.find((note) => note.diagnostic);
+        assert.match(probe?.diagnostic, /frame mask probe timed out/);
+      }
     }
   });
 }
@@ -290,11 +307,13 @@
       key: "page-a--968--screen",
       content: inside,
       terminal: inside,
+      readySelector: inside,
       protected: { grant: "permission-example", marker: ".success" },
     });
     const owner = '.frame-host iframe[src^="/frame"]';
     assert.equal(entry.content, owner);
     assert.equal(entry.terminal, owner);
+    assert.equal(entry.readySelector, owner);
     assert.equal(entry.protected.marker, ".success");
     assert.equal(entry.protected.grant, "permission-example");
     assert.equal(entry.frameStub, true);

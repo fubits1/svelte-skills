@@ -67,15 +67,20 @@ if (import.meta.main && typeof window === "undefined") {
       },
     });
     const rows = new Map();
+    const suites = [];
     const tagged = [];
     const artifacts = [];
     globalThis.__compareTestApi = {
-      describe: (_, register) => register(),
+      describe: (group, register) => {
+        suites.push({ group, keys: [] });
+        register();
+      },
       inject: (key) => {
         assert.equal(key, "visualReport");
         return report;
       },
       test: (name, ...args) => {
+        suites.at(-1).keys.push(name);
         rows.set(name, args.at(-1));
         if (args[0]?.tags?.includes("review")) tagged.push(name);
       },
@@ -90,8 +95,7 @@ if (import.meta.main && typeof window === "undefined") {
       resolve(specifier, context, next) {
         if (
           specifier === "vitest" &&
-          context.parentURL ===
-            new URL("./compare.test.mjs?offline", import.meta.url).href
+          context.parentURL?.startsWith(new URL("./compare.test.mjs?", import.meta.url).href)
         ) {
           return { url: stub, shortCircuit: true };
         }
@@ -161,6 +165,13 @@ if (import.meta.main && typeof window === "undefined") {
       annotations.map((row) => row.message),
       ["acceptance stale", "accepted by owner", "within threshold, 1 px"],
     );
+    const positions = suites.map(({ keys }) => keys);
+    suites.length = 0;
+    delete report.categories.threshold;
+    report.pairs.at(-1).group = "Below accuracy threshold";
+    await import("./compare.test.mjs?rescore");
+    assert.deepEqual(suites.map(({ keys }) => keys), positions);
+    assert.equal(suites.find(({ keys }) => keys.includes("threshold")).group, "Below accuracy threshold");
   });
 } else {
   const { reviewPassed, reviewPictures } = await import("./review-result.mjs");
@@ -168,77 +179,61 @@ if (import.meta.main && typeof window === "undefined") {
 
   const report = inject("visualReport");
   const review = new Set(report.reviewKeys);
-  // Vitest UI addresses a test by group and test position, so a fixed group order keeps saved links valid across rescores.
-  const groupOrder = [
-    "Identical pixels",
-    "Below accuracy threshold",
-    "Incomparable",
-    "Capture problem noted or evidence missing",
-    "Different or unknown target state",
-    "Nonzero pixel differences within threshold",
-    "Blank content box",
-  ];
-  const rank = (group) =>
-    groupOrder.includes(group) ? groupOrder.indexOf(group) : groupOrder.length;
-  for (const [group, pairs] of Object.entries(
-    Object.groupBy(report.pairs, (pair) =>
-      report.categories?.[pair.key]?.startsWith("within threshold,")
-        ? "Nonzero pixel differences within threshold"
-        : (report.categories?.[pair.key] ?? pair.group ?? "Incomparable"),
-    ),
-  ).sort(([a], [b]) => rank(a) - rank(b))) {
+  // Vitest assigns IDs by suite and test position. A rescore can change a label but must keep the pair in place.
+  for (const pair of report.pairs) {
+    const category = report.categories?.[pair.key];
+    const group = category?.startsWith("within threshold,")
+      ? "Nonzero pixel differences within threshold"
+      : (category ?? pair.group ?? pair.reason ?? "Incomparable");
     describe(group, () => {
-      for (const pair of pairs) {
-        const options = review.has(pair.key) ? { tags: ["review"] } : {};
-        test(pair.key, options, async ({ task, annotate }) => {
-          for (const name of pair.unavailableAttachments ?? [])
-            await annotate("Attachment unavailable: " + name);
-          const overrides =
-            report.baseOverrides?.[pair.baseTree ?? pair.expectedBase] ?? [];
-          if (overrides.length) {
-            await annotate(
-              `${overrides.length} base overrides (listed in report.baseOverrides)`,
-            );
-          }
-          if (pair.svelteKitPayload) {
-            await annotate(
-              "SvelteKit payload " + JSON.stringify(pair.svelteKitPayload),
-            );
-          }
-          for (const image of pair.coverageAttachments ?? []) {
-            await annotate("Coverage screenshot (" + image.name + ")", {
-              path: image.path,
-              contentType: image.contentType,
-            });
-          }
-          for (const { label, image } of reviewPictures(pair)) {
-            const files = image?.attachments ?? [];
-            const complete = ["reference", "actual", "diff"].every((role) =>
-              files.some(({ name }) => name === role),
-            );
-            if (image?.diagnostics?.length || !complete) {
-              for (const { name, path, contentType } of files) {
-                const title = image.diagnostics?.length ? name : label + " " + name;
-                await annotate(title, { path, contentType });
-              }
-              continue;
+      const options = review.has(pair.key) ? { tags: ["review"] } : {};
+      test(pair.key, options, async ({ task, annotate }) => {
+        for (const name of pair.unavailableAttachments ?? [])
+          await annotate("Attachment unavailable: " + name);
+        const overrides =
+          report.baseOverrides?.[pair.baseTree ?? pair.expectedBase] ?? [];
+        if (overrides.length) {
+          await annotate(
+            `${overrides.length} base overrides (listed in report.baseOverrides)`,
+          );
+        }
+        if (pair.svelteKitPayload) {
+          await annotate(
+            "SvelteKit payload " + JSON.stringify(pair.svelteKitPayload),
+          );
+        }
+        for (const image of pair.coverageAttachments ?? []) {
+          await annotate("Coverage screenshot (" + image.name + ")", {
+            path: image.path,
+            contentType: image.contentType,
+          });
+        }
+        for (const { label, image } of reviewPictures(pair)) {
+          const files = image?.attachments ?? [];
+          const complete = ["reference", "actual", "diff"].every((role) =>
+            files.some(({ name }) => name === role),
+          );
+          if (image?.diagnostics?.length || !complete) {
+            for (const { name, path, contentType } of files) {
+              const title = image.diagnostics?.length ? name : label + " " + name;
+              await annotate(title, { path, contentType });
             }
-            await recordArtifact(task, {
-              type: "internal:toMatchScreenshot",
-              kind: "visual-regression",
-              message: label + " — " + (image.message ?? image.differing + " px"),
-              attachments: files,
-            });
+            continue;
           }
-          const category = report.categories?.[pair.key];
-          if (category) await annotate(category);
-          if (!reviewPassed(pair, category)) {
-            throw new Error(
-              [category, pair.message].filter(Boolean).join(" - "),
-            );
-          }
-        });
-      }
+          await recordArtifact(task, {
+            type: "internal:toMatchScreenshot",
+            kind: "visual-regression",
+            message: label + " — " + (image.message ?? image.differing + " px"),
+            attachments: files,
+          });
+        }
+        if (category) await annotate(category);
+        if (!reviewPassed(pair, category)) {
+          throw new Error(
+            [category, pair.message].filter(Boolean).join(" - ") || group,
+          );
+        }
+      });
     });
   }
   for (const file of report.uncovered) {

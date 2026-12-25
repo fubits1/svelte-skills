@@ -104,6 +104,36 @@
 
   const entry = { id: "card", kind: "route", path: "/", auth: "anonymous" };
 
+  await test("stylesheet evidence keeps imports in source order", async (t) => {
+    t.mock.property(process, "env", { ...process.env, VRT_SCSS_PARSER: resolveScssParser() });
+    const { stylesheetEvidence } = await import("./build-binding.mjs");
+    const css = `/* @import "ignored"; */ @import "theme.css" layer(theme);
+      @import url(card.css); @import url('print.css') print;`;
+    assert.deepEqual(stylesheetEvidence(css).imports, ["theme.css", "card.css", "print.css"]);
+  });
+
+  await test("inventory applies the candidate markup preprocessor before parsing", async (t) => {
+    const { componentHasStyle } = await import("./inventory.mjs");
+    const tree = workspace(t);
+    writeFileSync(path.join(tree, "Card.svelte"), "<p>{UPPER name}</p><style>p{color:red}</style>");
+    writeFileSync(path.join(tree, "svelte.config.mjs"),
+      'export default { preprocess: { markup: ({ content }) => ({ code: content.replace("UPPER name", "name.toUpperCase()") }) } }');
+    t.mock.property(process, "env", { ...process.env, VRT_SVELTE_CONFIG: "svelte.config.mjs" });
+    assert.equal(await componentHasStyle(tree, "Card.svelte"), true);
+  });
+
+  await test("independent container selectors do not multiply capture counts", () => {
+    const names = ["card", "panel", "nav"];
+    const queries = names.map((name) => ({ type: "container", query: "#{" + name + "}" }));
+    const settings = {
+      conditions: Object.fromEntries(names.map((name) => ["#{" + name + "}", name + " (width > 0px)"])),
+      containers: { page: Object.fromEntries(names.map((name) => [name, { selector: "." + name }])) },
+    };
+    const { probes } = deriveWidths({ id: "page", widths: [500, 1000] }, queries, settings);
+    assert.equal(probes.length, 7);
+    assert.ok(probes.every((probe) => probe.length <= 1));
+  });
+
   await test("multiline media and container changes include nested queries", (t) => {
     const base = workspace(t);
     const candidate = workspace(t);
@@ -112,12 +142,20 @@
       for (const [folder, width] of [[base, 700], [candidate, 500]]) {
         const css = `${outer}\n  (min-width: ${width}px) {
           @media (max-width: 600px) { .card { color: red } }
+          @container card (width < 900px) { .card { color: blue } }
         }`;
         writeFileSync(path.join(folder, "card.css"), css);
       }
       const queries = changedQueries(base, candidate, ["card.css"]);
       const nested = queries.filter((rule) => rule.query === "(max-width: 600px)");
       assert.deepEqual(nested.map((rule) => rule.side), ["base", "candidate"]);
+      if (outer.startsWith("@container")) {
+        const inner = queries.find((rule) => rule.query === "card (width < 900px)");
+        const settings = { containers: { page: { card: { selector: ".card" } } } };
+        const run = (widths) => deriveWidths({ id: "page", widths }, [inner], settings);
+        assert.equal(run([500, 1000]).uncovered.length, 1);
+        assert.deepEqual(run([500, 800, 1000]).probes, [[], [{ selector: ".card", width: 800 }]]);
+      }
     }
   });
 
@@ -1066,6 +1104,9 @@
     { timeout: 10000 },
     async (t) => {
       const report = path.join(workspace(t), "current.json");
+      const actual = report + ".png";
+      copyFileSync(path.join(import.meta.dirname, "review/acceptance-fixtures/actual.png"), actual);
+      const attachments = [{ name: "actual", path: actual, hash: digest(readFileSync(actual)) }];
       const save = (passed) =>
         writeFileSync(
           report,
@@ -1075,6 +1116,7 @@
               {
                 key: "first",
                 passed,
+                attachments: passed ? attachments : [],
                 differing: passed ? 0 : null,
                 blank: !passed,
               },
@@ -1113,6 +1155,10 @@
         "|Blank pairs|0 confirmed (1 unchecked)|-1|",
         "|Vitest UI FAIL|3|-2|",
       ]);
+      rmSync(actual);
+      const missing = await readStatsTable(lines);
+      assert.ok(missing.includes("|first|attachment verification failed|-|"));
+      assert.equal(missing.at(-1), "|Vitest UI FAIL|5|+2|");
     },
   );
 
@@ -1457,6 +1503,12 @@
         assert.equal(pair.passed, false);
         assert.equal(pair.reason, "Owner witnesses differ");
         assert.equal(pair.differing, 0);
+
+        const candidate = path.join(captures[1], entry.key + ".json");
+        save(candidate, { ...readJson(candidate), state: "loading" });
+        const mismatch = await score([entry], [target], [captures[0]], [captures[1]],
+          path.join(folder, name + "-state"), 100);
+        assert.equal(mismatch.pairs[0].reason, "Different or unknown target state");
       });
     await t.test(
       "supplements have an independent denominator and preserve the failed parent evidence",
@@ -2251,7 +2303,8 @@
         );
         assert.equal(report.pairs[0].differing, 1);
         assert.equal(report.pairs[0].passed, false);
-        assert.equal(report.categories.icon, "within threshold, 1 px");
+        assert.equal(report.categories.icon, undefined);
+        assert.equal(report.pairs[0].group, "Below accuracy threshold");
         await assert.rejects(
           score(
             entry,

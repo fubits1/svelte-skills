@@ -286,6 +286,7 @@ export function ownerPairProblem(
   candidate,
   differing,
   phase = "final",
+  comparable = (value) => value,
 ) {
   const atCapture = (captured) => {
     const evidence = Object.hasOwn(captured ?? {}, "activityAttempts")
@@ -308,7 +309,7 @@ export function ownerPairProblem(
     const { loaderWaits, ...witnesses } = evidence;
     return witnesses;
   };
-  if (!isDeepStrictEqual(atCapture(base), atCapture(candidate))) {
+  if (!isDeepStrictEqual(comparable(atCapture(base)), comparable(atCapture(candidate)))) {
     return "Owner witnesses differ";
   }
 }
@@ -478,27 +479,15 @@ export function measureStory({
     const owners = {};
     const include = (element, rect) => {
       if (!rect.width || !rect.height) return;
-      if (
-        paintedOnly &&
-        (rect.left < limit.left ||
-          rect.right > limit.right ||
-          rect.top < limit.top ||
-          rect.bottom > limit.bottom)
-      ) {
+      if (paintedOnly) {
         let { left, right, top, bottom } = rect;
-        for (
-          let node = element;
-          node.parentElement;
-          node = node.parentElement
-        ) {
-          const parent = node.parentElement;
-          if (parent === owner.documentElement || parent === owner.body) break;
-          // Out-of-flow descendants can escape intermediate overflow clips.
-          if (
-            ["absolute", "fixed"].includes(view.getComputedStyle(node).position)
-          ) {
-            break;
-          }
+        for (let node = element; node.parentElement;) {
+          const position = view.getComputedStyle(node).position;
+          if (position === "fixed") break;
+          // An absolute descendant can escape clips below its containing block.
+          const parent = position === "absolute" ? node.offsetParent : node.parentElement;
+          if (!parent || parent === owner.documentElement || parent === owner.body) break;
+          node = parent;
           const style = view.getComputedStyle(parent);
           const clips = (value) =>
             ["auto", "scroll", "hidden", "clip"].includes(value);
@@ -2321,7 +2310,7 @@ async function retainScheduledViewport(
           root,
           {
             ...viewportShotOptions(screenshotPath),
-            mask: screenshotMasks(page),
+            mask: screenshotMasks(page, entry.masks),
           },
           records,
           "viewport",
@@ -2433,7 +2422,7 @@ async function captureStoryPanel(
         path: screenshotPath,
         animations: "disabled",
         scale: "css",
-        mask: screenshotMasks(page),
+        mask: screenshotMasks(page, entry.masks),
       },
       records,
       "main",

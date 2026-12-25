@@ -1,6 +1,6 @@
 import { errorLine, protectCli, redactData } from "./shared/redaction.mjs";
 import { applyReviewResults, reviewPictures } from "./review/review-result.mjs";
-import { acceptedFile, acceptedPairs, counts } from "./review/coverage.mjs";
+import { acceptedFile, acceptedPairs, counts, reportedAttachments } from "./review/coverage.mjs";
 import assert from "node:assert/strict";
 import {
   existsSync,
@@ -21,12 +21,11 @@ const read = (file) => redactData(JSON.parse(readFileSync(file, "utf8")));
 export { counts } from "./review/coverage.mjs";
 
 export function getBindingFiles(pair) {
-  const files = [];
+  const files = reportedAttachments(pair).map(({ path }) => path).filter(Boolean);
   for (const { image } of reviewPictures(pair)) {
     for (const { name, path } of image?.attachments ?? []) {
       if (!path || !["reference", "actual"].includes(name)) continue;
 
-      files.push(path);
       if (
         image.reason === "Missing or different target position inside the story crop" ||
         image.notes?.base?.length || image.notes?.candidate?.length
@@ -53,7 +52,7 @@ if (import.meta.main) {
   let previous =
     previousFile && existsSync(previousFile) ? read(previousFile) : undefined;
   let stamp;
-  let decisionImages = [];
+  let evidenceFiles = [];
   let lastError;
   for (;;) {
     try {
@@ -61,7 +60,7 @@ if (import.meta.main) {
       const decisions = acceptedFile();
       if (existsSync(decisions)) watched.push(decisions);
 
-      const revision = [...watched, ...decisionImages]
+      const revision = [...watched, ...evidenceFiles]
         .map((file) => {
           const stat = statSync(file, { bigint: true, throwIfNoEntry: false });
           if (!stat) return file + "/missing";
@@ -72,9 +71,7 @@ if (import.meta.main) {
       if (stamp !== revision) {
         const report = read(reportFile);
         const accepted = acceptedPairs(report);
-        decisionImages = report.pairs
-          .filter((pair) => accepted[pair.key])
-          .flatMap(getBindingFiles);
+        evidenceFiles = report.pairs.flatMap(getBindingFiles);
         const now = counts(report, accepted);
         applyReviewResults(report, now.categories);
         console.log(

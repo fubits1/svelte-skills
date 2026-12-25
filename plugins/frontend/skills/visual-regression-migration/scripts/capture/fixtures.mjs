@@ -387,7 +387,12 @@ export function failedRequestNote(request, apiPaths, status) {
 }
 
 function requiredAnswerCount(answers) {
-  return answers.filter((answer) => answer.optional !== true).length;
+  const required = answers.filter((answer) => answer.optional !== true).length;
+  assert(
+    answers.slice(required).every((answer) => answer.optional === true),
+    "Optional fixture answers must follow all required answers",
+  );
+  return required;
 }
 
 export async function installFixtures(
@@ -402,8 +407,14 @@ export async function installFixtures(
   story = false,
   options = {},
 ) {
-  const panelId =
-    options.storyPanel && new URL(pagePath, origin).searchParams.get("id");
+  const scheduled = new URL(pagePath ?? "/", origin);
+  const panelId = options.storyPanel && scheduled.searchParams.get("id");
+  const dataPath = scheduled.pathname.replace(/\/$/, "") + "/__data.json";
+  const isRouteData = (url) => !story && url.pathname === dataPath;
+  const isApi = (url) => paths.some((prefix) => url.pathname.startsWith(prefix));
+  const isAsset = (url) => assetPaths.some((path) =>
+    path.endsWith("/") ? url.pathname.startsWith(path) : url.pathname === path,
+  );
   const offlineCanvas = options.mapCanvas === true;
   if (offlineCanvas) assert(story, "Offline canvas capture requires a story");
 
@@ -505,8 +516,49 @@ export async function installFixtures(
     await route.abort();
   };
 
+  function redirectTarget(request, url, status, headers) {
+    if (![301, 302, 303, 307, 308].includes(status)) return;
+
+    const location = new Headers(headers).get("location");
+    if (location === null) return;
+
+    // Fulfilling under the original URL would change the base for relative imports.
+    assert(
+      !["document", "script", "stylesheet"].includes(request.resourceType()),
+      "Use the final asset URL for " + url.pathname,
+    );
+    const target = new URL(location, url);
+    assert(
+      target.origin === origin &&
+        isAsset(target) &&
+        !isApi(target) &&
+        !isRouteData(target),
+      "Redirect outside declared assets",
+    );
+    return target;
+  }
+
+  async function fetchAsset(route, url) {
+    for (let hop = 0; hop <= 20; hop++) {
+      const response = await route.fetch({ url: url.href, maxRedirects: 0 });
+      try {
+        const next = redirectTarget(route.request(), url, response.status(), response.headers());
+        if (!next) return await route.fulfill({ response });
+
+        url = next;
+      } finally {
+        await response.dispose();
+      }
+    }
+    return blocked(route, "Too many asset redirects");
+  }
+
   async function serveAsset(route, url) {
-    if (!offlineCanvas) return route.continue();
+    if (!offlineCanvas) {
+      return fetchAsset(route, url).catch(() =>
+        blocked(route, "Asset fetch or redirect failed: " + url.pathname),
+      );
+    }
 
     try {
       const filename = realpathSync(
@@ -540,22 +592,13 @@ export async function installFixtures(
     }
 
     const method = request.method();
-    const routeData =
-      !story &&
-      method === "GET" &&
-      url.pathname ===
-        new URL(pagePath ?? "/", origin).pathname.replace(/\/$/, "") +
-          "/__data.json";
-    const api =
-      routeData || paths.some((prefix) => url.pathname.startsWith(prefix));
-    const asset = assetPaths.some((path) =>
-      path.endsWith("/")
-        ? url.pathname.startsWith(path)
-        : url.pathname === path,
-    );
+    const routeData = method === "GET" && isRouteData(url);
+    const api = routeData || isApi(url);
     const navigation =
       request.resourceType() === "document" &&
-      url.pathname + url.search === pagePath;
+      pagePath != null &&
+      url.pathname === scheduled.pathname &&
+      url.search === scheduled.search;
     const frameStub = frameDocumentStub(request, options, story);
     if (frameStub) return route.fulfill(frameStub);
     if (story) {
@@ -592,7 +635,7 @@ export async function installFixtures(
         return serveAsset(route, url);
       }
     }
-    if (!api && (method !== "GET" || !(navigation || asset))) {
+    if (!api && (method !== "GET" || !(navigation || isAsset(url)))) {
       return blocked(
         route,
         "Undeclared data or build asset path: " + method + " " + url.pathname,
@@ -667,6 +710,11 @@ export async function installFixtures(
         );
       }
 
+      const target = redirectTarget(request, url, answer.status, answer.headers);
+      if (target) {
+        assert.equal(method, "GET", "Cannot replay a non-GET redirect");
+        return await serveAsset(route, target);
+      }
       await route.fulfill({
         status: answer.status,
         headers: answer.headers,
@@ -714,7 +762,7 @@ export async function installFixtures(
   verify.waitForIdle = async ({ recordedCounts = false } = {}) => {
     const deadline = Date.now() + 30000;
     const expected =
-      recordedCounts && options.mapReplay && !recording && !story
+      recordedCounts && !recording && !story
         ? dataEntries().map(([key, answers]) => [
             key,
             repeatablePoll && key === notificationPollKey
@@ -732,7 +780,7 @@ export async function installFixtures(
           ([key, count]) => key + " " + (seen.get(key) ?? 0) + "/" + count,
         );
         throw new Error(
-          "Map replay fixture counts short at 30000 ms: " + counts.join(", "),
+          "App replay fixture counts short at 30000 ms: " + counts.join(", "),
         );
       }
       assert(Date.now() < deadline, "API requests did not settle");

@@ -202,7 +202,66 @@
   const key = digest(JSON.stringify(["GET", path, digest("")]));
   const answer = { status: 200, headers: {}, body: "" };
 
-  test("map replay waits for a late repeat", async (t) => {
+  test("navigation and recorded redirects can only fetch declared assets", async () => {
+    let intercept;
+    const redirect = (location) => ({ ...answer, status: 302, headers: { location }, optional: true });
+    const verify = await installFixtures(
+      {
+        route: (_, handle) => {
+          intercept = handle;
+        },
+      },
+      origin,
+      ["/api/"],
+      ["/static/"],
+      () => false,
+      false,
+      { [key]: [redirect("/api/live"), redirect("/static/module.js")] },
+      "/search?q=hello world#tab",
+    );
+    const fetched = [];
+    const served = [];
+    const redirects = new Map([
+      ["/search?q=hello%20world", "./static/index.html"],
+      ["/static/app.js", "https://external.invalid/app.js"],
+      ["/static/icon", "./icon.png"],
+    ]);
+    const visit = (pathname, type) => intercept({
+      request: () => ({
+        url: () => origin + pathname,
+        method: () => "GET",
+        resourceType: () => type,
+        postDataBuffer: () => null,
+      }),
+      async fetch({ url = origin + pathname, maxRedirects }) {
+        assert.equal(maxRedirects, 0);
+        fetched.push(url);
+        const location = redirects.get(url.slice(origin.length));
+        return {
+          status: () => location ? 302 : 200,
+          headers: () => ({ location }),
+          dispose() {},
+        };
+      },
+      fulfill: ({ response }) => served.push(response.status()),
+      async abort() {},
+    });
+    await visit("/search?q=hello%20world", "document");
+    await visit("/static/icon", "image");
+    await visit("/static/app.js", "script");
+    await visit(path, "fetch");
+    await visit(path, "script");
+    assert.deepEqual(fetched, [
+      origin + "/search?q=hello%20world",
+      origin + "/static/icon",
+      origin + "/static/icon.png",
+      origin + "/static/app.js",
+    ]);
+    assert.deepEqual(served, [200]);
+    assert.equal(verify.requestErrors.length, 4);
+  });
+
+  test("app replay waits for a late repeat", async (t) => {
     let now = 0;
     let intercept;
     t.mock.method(Date, "now", () => now);
@@ -219,8 +278,6 @@
       false,
       { [key]: [answer, answer] },
       "/page",
-      false,
-      { mapReplay: true },
     );
     const send = () =>
       intercept({
@@ -261,8 +318,6 @@
       false,
       { abc: [answer, answer], def: [answer] },
       "/page",
-      false,
-      { mapReplay: true },
     );
     await assert.rejects(
       verify.waitForIdle({ recordedCounts: true }),
@@ -295,7 +350,7 @@
       { [pollKey]: [answer, answer] },
       "/page",
       false,
-      { mapReplay: true, repeatableGetPath: poll },
+      { repeatableGetPath: poll },
     );
     await intercept({
       request: () => ({
@@ -328,8 +383,6 @@
       recording,
       records,
       "/page",
-      false,
-      { mapReplay: true },
     );
     const send = () =>
       intercept({
@@ -366,6 +419,13 @@
     const used = await seededMap(records);
     await used.send();
     used.verify();
+  });
+
+  test("an optional answer cannot hide a later required answer", async () => {
+    await assert.rejects(
+      seededMap({ [key]: [optional, answer] }),
+      /optional.*required/i,
+    );
   });
 
   test("mixed seed enforces its required count and retains the optional tail", async () => {

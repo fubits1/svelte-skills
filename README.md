@@ -214,7 +214,7 @@ These tools are referenced by the skills. Not all are required: install what you
 | [`msw`](https://mswjs.io/) | [mswjs/msw](https://github.com/mswjs/msw) |
 | [msw-storybook-addon](https://storybook.js.org/addons/msw-storybook-addon) | [mswjs/msw-storybook-addon](https://github.com/mswjs/msw-storybook-addon) |
 | [Prettier](https://prettier.io/) | [prettier/prettier](https://github.com/prettier/prettier) |
-| [markdownlint-cli](https://npmx.dev/package/markdownlint-cli) | [igorshubovych/markdownlint-cli](https://github.com/igorshubovych/markdownlint-cli) |
+| [markdownlint-cli2](https://npmx.dev/package/markdownlint-cli2) | [DavidAnson/markdownlint-cli2](https://github.com/DavidAnson/markdownlint-cli2) |
 | [fff](https://fff.dmtrkovalenko.dev/) | [dmtrKovalenko/fff](https://github.com/dmtrKovalenko/fff) |
 | [Socket CLI](https://socket.dev/features/cli) | [SocketDev/socket-cli](https://github.com/SocketDev/socket-cli) |
 

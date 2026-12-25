@@ -92,8 +92,9 @@ if (import.meta.main && typeof window === "undefined") {
           specifier === "vitest" &&
           context.parentURL ===
             new URL("./compare.test.mjs?offline", import.meta.url).href
-        )
+        ) {
           return { url: stub, shortCircuit: true };
+        }
         return next(specifier, context);
       },
     });
@@ -194,14 +195,16 @@ if (import.meta.main && typeof window === "undefined") {
             await annotate("Attachment unavailable: " + name);
           const overrides =
             report.baseOverrides?.[pair.baseTree ?? pair.expectedBase] ?? [];
-          if (overrides.length)
+          if (overrides.length) {
             await annotate(
               `${overrides.length} base overrides (listed in report.baseOverrides)`,
             );
-          if (pair.svelteKitPayload)
+          }
+          if (pair.svelteKitPayload) {
             await annotate(
               "SvelteKit payload " + JSON.stringify(pair.svelteKitPayload),
             );
+          }
           for (const image of pair.coverageAttachments ?? []) {
             await annotate("Coverage screenshot (" + image.name + ")", {
               path: image.path,
@@ -229,10 +232,11 @@ if (import.meta.main && typeof window === "undefined") {
           }
           const category = report.categories?.[pair.key];
           if (category) await annotate(category);
-          if (!reviewPassed(pair, category))
+          if (!reviewPassed(pair, category)) {
             throw new Error(
               [category, pair.message].filter(Boolean).join(" - "),
             );
+          }
         });
       }
     });

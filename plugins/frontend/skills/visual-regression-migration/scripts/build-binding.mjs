@@ -1,11 +1,11 @@
-import { protectCli, writeDiagnostic } from './redaction.mjs'
+import { protectCli, writeDiagnostic } from './shared/redaction.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { digest } from './fixtures.mjs'
-import { identifyTree } from './tree-identity.mjs'
+import { digest } from './shared/evidence.mjs'
+import { identifyTree } from './plan/tree-identity.mjs'
 
 protectCli(import.meta.main)
 

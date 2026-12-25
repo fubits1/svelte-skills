@@ -6,6 +6,7 @@ const SELECTOR_FIELDS = ["content", "terminal"];
 // the frame element.
 export function frameOwnerSelector(selector) {
   if (typeof selector !== "string") return selector;
+
   const index = selector.indexOf(ENTER_FRAME);
   return index === -1 ? selector : selector.slice(0, index);
 }
@@ -15,15 +16,13 @@ export function scopeToFrameOwner(entry) {
     (name) => frameOwnerSelector(entry[name]) !== entry[name],
   );
   const marker = entry.protected?.marker;
-  const markerMoves = frameOwnerSelector(marker) !== marker;
-  if (!fields.length && !markerMoves) return entry;
+  if (frameOwnerSelector(marker) !== marker) {
+    throw new Error("Use a protected marker outside the stubbed frame");
+  }
+  if (!fields.length) return entry;
+
   const scoped = { ...entry, frameStub: true };
   for (const name of fields) scoped[name] = frameOwnerSelector(entry[name]);
-  if (markerMoves)
-    scoped.protected = {
-      ...entry.protected,
-      marker: frameOwnerSelector(marker),
-    };
   return scoped;
 }
 
@@ -38,8 +37,8 @@ export function scheduledIdentity(scheduled, digest) {
 
 export function frameDocumentStub(request, options, story) {
   if (story || !options?.frameStub) return;
-  if (request.resourceType() !== "document" || !request.frame().parentFrame())
-    return;
+  if (request.resourceType() !== "document" || !request.frame().parentFrame()) return;
+
   return {
     status: 200,
     contentType: "text/html",

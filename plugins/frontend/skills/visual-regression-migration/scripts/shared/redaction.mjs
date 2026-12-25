@@ -3,7 +3,7 @@ import { isUtf8 } from "node:buffer";
 import { writeFileSync } from "node:fs";
 
 const field =
-  "(?:cookies?|set[-_]?cookies?2?|authorization|proxy-authorization|x-(?:auth|csrf|xsrf)[\\w-]*|x-api-key|x-access-token|jsessionid|session(?:[_-]?id)?|remember[-_]?me|access[_-]?token|refresh[_-]?token)";
+  "(?:cookies?|set[-_]?cookies?2?|authorization|proxy-authorization|x-(?:auth|csrf|xsrf)[\\w-]*|x-api-key|x-access-token|jsessionid|session(?:[_-]?id)?|remember[-_]?me|(?:(?:access|refresh)[_-]?)?token)";
 const privateField = new RegExp("^" + field + "$", "i");
 const assignment = new RegExp(
   '(?<![\\w-])["\\x27]?' +
@@ -79,6 +79,7 @@ function embedded(text) {
 
 function decodeBase64(text) {
   if (!text || !/^[A-Za-z0-9+/]+={0,2}$/.test(text)) return;
+
   const bytes = Buffer.from(text, "base64");
   if (bytes.toString("base64") === text) return bytes;
 }
@@ -86,6 +87,7 @@ function decodeBase64(text) {
 function encoded(text) {
   const bytes = decodeBase64(text);
   if (!bytes) return embedded(text);
+
   const encoding = isUtf8(bytes) ? "utf8" : "latin1";
   const original = bytes.toString(encoding);
   const safe = embedded(original);
@@ -109,8 +111,9 @@ function sanitize(value, key, fixture) {
       typeof value[0] === "string" &&
       privateField.test(value[0]) &&
       value.length === 2
-    )
+    ) {
       return [];
+    }
     return value
       .filter(
         (item) =>
@@ -150,8 +153,9 @@ function sanitize(value, key, fixture) {
   if (
     !fixture &&
     /^(error|errors|failure|errorText|reason|notes|detail|message)$/i.test(key)
-  )
+  ) {
     return errorLine(value);
+  }
   return embedded(value);
 }
 
@@ -196,18 +200,20 @@ export function reportFailure(error) {
 
 // Keep Node's default uncaught-exception formatter from expanding assertion operands and stacks.
 export function protectCli(main) {
-  if (main)
+  if (main) {
     process.on("uncaughtException", (error) => {
       reportFailure(error);
       process.exit(1);
     });
+  }
 }
 
 const indicators =
-  /cookie|authorization|x-(?:auth|csrf|xsrf|api-key|access-token)|session|remember[-_]?me|(?:access|refresh)[_-]?token|bearer|eyJ|\/\/[^\s/@?#]+@|[?&;](?:password|passwd|token|api[_-]?key|client[_-]?secret)=/i;
+  /cookie|authorization|x-(?:auth|csrf|xsrf|api-key|access-token)|session|remember[-_]?me|token|bearer|eyJ|\/\/[^\s/@?#]+@|[?&;](?:password|passwd|token|api[_-]?key|client[_-]?secret)=/i;
 
 function containsText(text) {
   if (!indicators.test(text)) return false;
+
   return [
     headerPair,
     namedHeader,
@@ -226,6 +232,7 @@ function containsText(text) {
 export function containsCredential(text) {
   if (containsText(text)) return true;
   if (!/^\s*[\[{]/.test(text)) return false;
+
   let value;
   try {
     value = JSON.parse(text);
@@ -237,10 +244,11 @@ export function containsCredential(text) {
       if (containsText(item)) return true;
       if (/^(body|request)$/i.test(key)) {
         const bytes = decodeBase64(item);
-        if (bytes)
+        if (bytes) {
           return containsCredential(
             bytes.toString(isUtf8(bytes) ? "utf8" : "latin1"),
           );
+        }
       }
       return false;
     }
@@ -249,8 +257,9 @@ export function containsCredential(text) {
       typeof item.name === "string" &&
       privateField.test(item.name) &&
       item.value
-    )
+    ) {
       return true;
+    }
     if (
       /^(?:rawHeaders|headers)$/i.test(key) &&
       Array.isArray(item) &&
@@ -261,15 +270,17 @@ export function containsCredential(text) {
           privateField.test(name) &&
           item[index + 1],
       )
-    )
+    ) {
       return true;
+    }
     if (
       Array.isArray(item) &&
       typeof item[0] === "string" &&
       privateField.test(item[0]) &&
       item[1]
-    )
+    ) {
       return true;
+    }
     return Object.entries(item).some(
       ([name, child]) =>
         (privateField.test(name) && Boolean(child)) || inspect(child, name),

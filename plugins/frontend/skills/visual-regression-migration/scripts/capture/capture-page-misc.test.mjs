@@ -3,7 +3,7 @@
   const { createHash } = await import("node:crypto");
   const { default: test } = await import("node:test");
   const { fitTallCapture, stableMapPaint } = await import("./capture-page.mjs");
-  const { decodeRgba, sharp } = await import("./pixels.mjs");
+  const { decodeRgba, sharp } = await import("../score/pixels.mjs");
 
   test("the tall capture runs its settle step after every viewport resize, before measuring", async () => {
     const events = [];
@@ -235,7 +235,7 @@
   const { createContext, runInContext } = await import("node:vm");
   const page = await import("./capture-page.mjs");
   const fixtures = await import("./fixtures.mjs");
-  const { acceptableNotes } = await import("./capture-notes.mjs");
+  const { acceptableNotes } = await import("../score/capture-notes.mjs");
 
   test("capture freezes Date before navigation and preserves native timers", async () => {
     const clock = "2000-01-01T12:00:00.000Z";

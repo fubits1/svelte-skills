@@ -5,7 +5,7 @@
   const { assertNoInteriorOverlap } = await import("./fixed-overlap.mjs");
   const { layoutHeights, nativeStickyLayout, retainLayoutHeights } =
     await import("./capture-page.mjs");
-  const { inlineStyleElement } = await import("./style-helpers.mjs");
+  const { inlineStyleElement } = await import("../shared/style-helpers.mjs");
 
   const journal = {
     set: (node, property, value) => node.style.setProperty(property, value),
@@ -540,6 +540,7 @@
     const native = run(nativeStickyLayout, false);
     document.__vrtCaptureOffset = { x: 0, y: 7 };
     if (stretchFirst) viewportHeight = heights.shift();
+
     for (const height of heights) {
       const items = run(layoutHeights, native);
       viewportHeight = height;
@@ -619,7 +620,7 @@
   const { default: test } = await import("node:test");
   const { runInNewContext } = await import("node:vm");
   const { assertNoInteriorOverlap } = await import("./fixed-overlap.mjs");
-  const { inlineStyleElement } = await import("./style-helpers.mjs");
+  const { inlineStyleElement } = await import("../shared/style-helpers.mjs");
   const { nativeStickyLayout } = await import("./capture-page.mjs");
 
   const region = { x: 0, y: 0, width: 968, height: 1414 };
@@ -749,6 +750,10 @@
     assert.equal(footer.getAttribute("style"), "bottom: 0px;");
     assert.equal(footer.style.getPropertyValue("bottom"), "0px");
     assert.equal(footer.hasStyleRule("top"), false);
+    const ordered = "top: 5px; inset-block-start: 20px;";
+    footer.setAttribute("style", ordered);
+    inspect(undefined);
+    assert.equal(footer.getAttribute("style"), ordered);
   });
 
   function dialogPage({ topLayer, dialogTop }) {
@@ -883,7 +888,7 @@
   const { test } = await import("node:test");
   const { runInNewContext } = await import("node:vm");
   const { nativeStickyLayout } = await import("./capture-page.mjs");
-  const { inlineStyleElement } = await import("./style-helpers.mjs");
+  const { inlineStyleElement } = await import("../shared/style-helpers.mjs");
 
   function probe(element, flowTop) {
     const stickyTop = () =>
@@ -906,6 +911,7 @@
     "a sticky header whose inline height the capture already rewrote":
       "height: 900px !important;",
     "a sticky header with its own inline top": "top: 4.5px;",
+    "a sticky header with a logical override": "top: 5px; inset-block-start: 20px;",
     "a sticky header with an important inline bottom":
       "bottom: 12px !important; z-index: 3;",
   };
@@ -930,17 +936,14 @@
           css === null ? 0 : css.split(";").filter(Boolean).length,
         );
         assert.equal(states.get(element).pinned, true);
-        if (css === null) assert.equal(element.getAttribute("style"), null);
+        assert.equal(element.getAttribute("style"), css);
       },
     );
   }
 
   test("a probe that cannot undo its inset still rejects the capture", () => {
     const element = inlineStyleElement("height: 900px !important;");
-    const removeProperty = element.style.removeProperty;
-    element.style.removeProperty = (name) => {
-      if (name !== "inset" && name !== "top") removeProperty(name);
-    };
+    Object.defineProperty(element.style, "cssText", { set() {} });
     element.localName = "header";
     assert.throws(
       () => probe(element, 50),
@@ -950,14 +953,12 @@
 
   test("a page that reapplies its own inset while the probe restores still rejects the capture", () => {
     const element = inlineStyleElement("top: 4.5px;");
-    const setProperty = element.style.setProperty;
-    element.style.setProperty = (name, value, priority) => {
-      setProperty(
-        name,
-        name === "top" && value !== "auto" ? "0px" : value,
-        priority,
-      );
-    };
+    Object.defineProperty(element.style, "cssText", {
+      set(value) {
+        element.setAttribute("style", value);
+        element.style.setProperty("top", "0px");
+      },
+    });
     assert.throws(
       () => probe(element, 50),
       /Sticky flow probe left an inline rewrite/,

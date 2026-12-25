@@ -4,11 +4,13 @@
   const { default: test } = await import("node:test");
   const { captureLaunchArgs } = await import("./capture-launch.mjs");
 
+  const source = readFileSync(new URL("../capture.mjs", import.meta.url), "utf8");
+
+  test("the capture fingerprint includes the frame scoping code", () => {
+    assert.match(source, /const captureHarness = [^\]]*"capture\/capture-scope\.mjs"/);
+  });
+
   test("capture launches Chromium with the deterministic raster arguments", () => {
-    const source = readFileSync(
-      new URL("./capture.mjs", import.meta.url),
-      "utf8",
-    );
     assert.match(
       source,
       /await chromium\.launch\(\{\s*args:\s*captureLaunchArgs\s*\}\)/,
@@ -55,8 +57,8 @@
     const browser = {
       version: () => "fake",
       newContext() {
-        if (index)
-          seen.push(existsSync(path.join(run, rows[index - 1].key + ".json")));
+        if (index) seen.push(existsSync(path.join(run, rows[index - 1].key + ".json")));
+
         const { key } = rows[index++];
         let opened = false;
         return {
@@ -74,6 +76,7 @@
           newPage() {
             if (key === "newPage") {
               if (opened) return never();
+
               opened = true;
               throw new Error("opening page failed");
             }
@@ -92,8 +95,10 @@
               }),
               screenshot: ({ path }) => {
                 if (key === "screenshot") return never();
+
                 const png = Buffer.from("diagnostic");
                 if (path) writeFileSync(path, png);
+
                 return png;
               },
             };
@@ -106,7 +111,7 @@
     const deps = {
       playwright:
         "export const chromium = {launch: () => globalThis.fakeCaptureBrowser}",
-      "./tree-identity.mjs":
+      "./plan/tree-identity.mjs":
         'export const identifyTree = () => ({kind:"base"}), identifyStoryHarness = () => ({})',
       "node:child_process":
         'export const execFileSync = (_, args) => args.includes("cwd") ? "n" + process.argv[4] : "p123"',
@@ -116,11 +121,12 @@
         if (
           context.parentURL?.endsWith("/capture.mjs") &&
           Object.hasOwn(deps, id)
-        )
+        ) {
           return {
             shortCircuit: true,
             url: "data:text/javascript," + encodeURIComponent(deps[id]),
           };
+        }
         return next(id, context);
       },
     });
@@ -154,7 +160,7 @@
     let watchdog;
     try {
       await Promise.race([
-        import("./capture.mjs"),
+        import("../capture.mjs"),
         new Promise((_, reject) => {
           watchdog = timer(
             () =>
@@ -240,14 +246,14 @@
       lookup.mock.restore();
       syncBuiltinESMExports();
     });
-    await assert.rejects(import("./capture.mjs?wrong"), wrongDirectory);
+    await assert.rejects(import("../capture.mjs?wrong"), wrongDirectory);
     workingDirectory = folder;
     listeners += "p43\n";
-    await assert.rejects(import("./capture.mjs?ambiguous"), expectedListener);
+    await assert.rejects(import("../capture.mjs?ambiguous"), expectedListener);
     listeners = "";
-    await assert.rejects(import("./capture.mjs?missing"), expectedListener);
+    await assert.rejects(import("../capture.mjs?missing"), expectedListener);
     listeners = "p42\n";
-    await assert.rejects(import("./capture.mjs?matching"), { code: "EEXIST" });
+    await assert.rejects(import("../capture.mjs?matching"), { code: "EEXIST" });
     assert.equal(lookup.mock.callCount(), 6);
   });
 }
@@ -272,17 +278,24 @@
     assert.equal(scope.frameOwnerSelector(undefined), undefined);
   });
 
-  test("scopeToFrameOwner moves marker, content and terminal onto the frame element and flags the stub", () => {
+  test("a stubbed frame cannot prove access to a protected route", () => {
+    const marker = "iframe" + ENTER + ".success";
+    assert.throws(() => scope.scopeToFrameOwner({ protected: { marker } }), /protected marker.*outside/i);
+  });
+
+  test("frame scoping keeps the protected marker outside the frame", () => {
     const inside =
       '.frame-host iframe[src^="/frame"]' + ENTER + "#frame-content";
     const entry = scope.scopeToFrameOwner({
       key: "page-a--968--screen",
       content: inside,
-      protected: { grant: "permission-example", marker: inside },
+      terminal: inside,
+      protected: { grant: "permission-example", marker: ".success" },
     });
     const owner = '.frame-host iframe[src^="/frame"]';
     assert.equal(entry.content, owner);
-    assert.equal(entry.protected.marker, owner);
+    assert.equal(entry.terminal, owner);
+    assert.equal(entry.protected.marker, ".success");
     assert.equal(entry.protected.grant, "permission-example");
     assert.equal(entry.frameStub, true);
   });
@@ -302,15 +315,15 @@
     const scheduled = {
       key: "page-a--968--screen",
       content: inside,
-      protected: { grant: "g", marker: inside },
+      protected: { grant: "g", marker: ".success" },
     };
     const scoped = scope.scopeToFrameOwner(scheduled);
     const identity = scope.scheduledIdentity(scheduled, digest);
     assert.equal(identity.caseHash, digest(JSON.stringify(scheduled)));
     assert.notEqual(identity.caseHash, digest(JSON.stringify(scoped)));
-    assert.equal(identity.visibleMarker, inside);
+    assert.equal(identity.visibleMarker, ".success");
     const source = readFileSync(
-      new URL("./capture.mjs", import.meta.url),
+      new URL("../capture.mjs", import.meta.url),
       "utf8",
     );
     assert.ok(

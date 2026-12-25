@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import { verifiedCaptureInputs } from './evidence.mjs'
+import { verifiedCaptureInputs } from '../shared/evidence.mjs'
 
 const assetRequest = /^GET (?:font|image|script|stylesheet) /
 
@@ -20,24 +20,14 @@ function isDroppableGet(note) {
 
 export function acceptablePairNotes(base, candidate, differing, masks = [], blank, evidence) {
 	if (!Array.isArray(base) || !Array.isArray(candidate)) return false
-	if (differing === 0 && !isDeepStrictEqual(base, candidate)) {
-		if (
-			!evidence ||
-			!isDeepStrictEqual(
-				base.filter((note) => !isDroppableGet(note)),
-				candidate.filter((note) => !isDroppableGet(note))
-			)
-		)
-			return false
-	}
 	if (differing === 0 && (base.length || candidate.length) && evidence) {
 		const { records, companions } = evidence
 		if (blank !== false || !companions?.viewport || records?.length !== 2) return false
-		return (
-			Object.values(companions).every(
+		if (
+			!Object.values(companions).every(
 				(image) => image?.blank === false && image.differing === 0 && !image.ignoredPixelsDiffer
-			) &&
-			records.every(
+			) ||
+			!records.every(
 				(record) =>
 					record.ok === true &&
 					(record.lifecycle === undefined || record.lifecycle === 'success') &&
@@ -45,8 +35,15 @@ export function acceptablePairNotes(base, candidate, differing, masks = [], blan
 					record.fixtureHash === records[0].fixtureHash &&
 					verifiedCaptureInputs(record)
 			)
-		)
+		) {
+			return false
+		}
+
+		base = base.filter((note) => !isDroppableGet(note))
+		candidate = candidate.filter((note) => !isDroppableGet(note))
 	}
+	if (differing === 0 && !isDeepStrictEqual(base, candidate)) return false
+
 	function split(notes) {
 		const behaviour = []
 		const remaining = []
@@ -78,6 +75,7 @@ export function acceptablePairNotes(base, candidate, differing, masks = [], blan
 
 export function acceptableNotes(notes, differing, masks = [], blank) {
 	if (!Array.isArray(notes)) return false
+
 	return notes.every((note) => {
 		if (differing !== 0) return false
 		if (
@@ -85,8 +83,9 @@ export function acceptableNotes(notes, differing, masks = [], blank) {
 			masks.includes(note?.frameMask) &&
 			['incomplete-request', 'failed-request', 'failed-api-request'].includes(note?.kind) &&
 			/^\S+ document \//.test(note.detail)
-		)
+		) {
 			return true
+		}
 		return note?.kind === 'incomplete-request' && assetRequest.test(note.detail)
 	})
 }

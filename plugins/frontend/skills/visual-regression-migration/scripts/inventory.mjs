@@ -1,4 +1,4 @@
-import { protectCli, writeDiagnostic } from "./redaction.mjs";
+import { protectCli, writeDiagnostic } from "./shared/redaction.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
@@ -12,7 +12,7 @@ import {
 import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { identifyTree } from "./tree-identity.mjs";
+import { identifyTree } from "./plan/tree-identity.mjs";
 
 const args = process.argv.slice(2);
 const validScope = /^[A-Za-z_][\w-]*$/;
@@ -245,9 +245,9 @@ async function inventory(
     assert(baseExists || candidateExists, "Unknown component " + file);
     let candidateHasStyle;
     if (candidateExists && file.endsWith(".svelte")) {
-      const { parse, preprocess } = createRequire(import.meta.url)(
-        "svelte/compiler",
-      );
+      const { parse, preprocess } = createRequire(
+        path.join(tree, "package.json"),
+      )("svelte/compiler");
       const source = readFileSync(path.join(tree, file), "utf8");
       const stripped = await preprocess(source, {
         style: () => ({ code: "" }),

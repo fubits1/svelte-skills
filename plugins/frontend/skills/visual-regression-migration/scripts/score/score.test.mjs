@@ -2,7 +2,7 @@
   const { default: assert } = await import("node:assert/strict");
   const { default: test } = await import("node:test");
   const { storyTargetSizeProblem, symmetricCaptureProblem } =
-    await import("./score.mjs");
+    await import("../score.mjs");
 
   // A centred story root: when its height shrinks by 4px the root moves down by 2px and the tight crop follows.
   const side = (origin, rect) => ({
@@ -90,7 +90,7 @@
 {
   const { default: assert } = await import("node:assert/strict");
   const { default: test } = await import("node:test");
-  const scorer = await import("./score.mjs");
+  const scorer = await import("../score.mjs");
 
   const record = (origin, rewrites = []) => ({
     shotGeometry: {
@@ -144,7 +144,7 @@
 {
   const { default: assert } = await import("node:assert/strict");
   const { default: test } = await import("node:test");
-  const score = await import("./score.mjs");
+  const score = await import("../score.mjs");
   const { sharp } = await import("./pixels.mjs");
 
   test("only changed pixels inside a painted GIF rectangle implicate the pin", async () => {
@@ -216,14 +216,14 @@
 
 {
   const { default: assert } = await import("node:assert/strict");
-  const { createRequire } = await import("node:module");
+  const { resolveScssParser } = await import("../shared/style-helpers.mjs");
   const { spawnSync } = await import("node:child_process");
   const { mkdtempSync, readFileSync, rmSync, writeFileSync } =
     await import("node:fs");
   const { join } = await import("node:path");
   const { test } = await import("node:test");
-  const evidence = await import("./evidence.mjs");
-  const { indexCaptures } = await import("./score.mjs");
+  const evidence = await import("../shared/evidence.mjs");
+  const { indexCaptures } = await import("../score.mjs");
 
   const entryId = "story-src-lib-example-stories-pop";
   const storyId = "example-pop--ünïcode";
@@ -269,7 +269,7 @@
     );
     const result = spawnSync(
       process.execPath,
-      [join(import.meta.dirname, "plan.mjs"), manifest, plan, index, index],
+      [join(import.meta.dirname, "../plan.mjs"), manifest, plan, index, index],
       {
         encoding: "utf8",
         env: {
@@ -277,9 +277,7 @@
           VRT_INPUTS: "[]",
           VRT_BASE: folder,
           VRT_PROJECT: folder,
-          VRT_SCSS_PARSER: createRequire(
-            import.meta.resolve("stylelint"),
-          ).resolve("postcss-scss"),
+          VRT_SCSS_PARSER: resolveScssParser(),
         },
       },
     );
@@ -335,14 +333,30 @@
   const { registerHooks } = await import("node:module");
   const { test } = await import("node:test");
 
+  test("the negative control only accepts failures caused by altered pixels", async () => {
+    const { isPixelFailure } = await import("../score.mjs");
+    const pair = { passed: false, differing: 1 };
+    assert.ok(isPixelFailure(pair));
+    for (const reason of [
+      "Pinned GIF capture pixels differ",
+      "Original capture pixels differ",
+    ]) {
+      assert.ok(isPixelFailure({ ...pair, reason }));
+    }
+    assert.ok(!isPixelFailure({ ...pair, reason: "Blank content box" }));
+    assert.ok(!isPixelFailure({ ...pair, passed: true }));
+    assert.ok(!isPixelFailure({ ...pair, differing: 0 }));
+  });
+
   async function controlFailure(t, expected, recorded = true) {
     const stubs = {
       "node:fs":
         "export const mkdirSync = () => {}, copyFileSync = null, readFileSync = null, writeFileSync = null",
-      "./pixels.mjs": "export const sharp = null, decodeRgba = null",
+      "./score/pixels.mjs": "export const sharp = null, decodeRgba = null",
       "./score.mjs": `
 			export const readJson = () => [{key: 'pilot', kind: 'story'}], readThreshold = Number
 			export const indexCaptures = ([port]) => port
+			export const isPixelFailure = null
 			export const readCapture = port => ({record: {treeHash: 'same', origin: ${recorded ? "'http://localhost:' + port" : "undefined"}}})
 			export const score = () => ({pairs: [{passed: false, reason: 'capture inputs differ'}]})
 		`,
@@ -352,11 +366,12 @@
         if (
           context.parentURL?.includes("/controls.mjs?") &&
           Object.hasOwn(stubs, specifier)
-        )
+        ) {
           return {
             shortCircuit: true,
             url: "data:text/javascript," + encodeURIComponent(stubs[specifier]),
           };
+        }
         return next(specifier, context);
       },
     });
@@ -372,7 +387,7 @@
       "pilot",
     ]);
     await assert.rejects(
-      import("./controls.mjs?recorded=" + recorded),
+      import("../controls.mjs?recorded=" + recorded),
       expected,
     );
   }
@@ -390,7 +405,7 @@
   const { default: path } = await import("node:path");
   const { default: test } = await import("node:test");
   const { runInNewContext } = await import("node:vm");
-  const { digest } = await import("./fixtures.mjs");
+  const { digest } = await import("../shared/evidence.mjs");
   const { compareImages, sharp } = await import("./pixels.mjs");
 
   function workspace(t) {
@@ -558,7 +573,7 @@
   });
 
   test("the viewport companion of a Storybook panel capture ignores the manager sidebar column", async (t) => {
-    const { score, readJson } = await import("./score.mjs");
+    const { score, readJson } = await import("../score.mjs");
     const folder = workspace(t);
     const save = (file, value) => writeFileSync(file, JSON.stringify(value));
     const entry = {
@@ -596,7 +611,7 @@
         index: "a".repeat(40),
         workingDiff: "b".repeat(40),
       };
-      if (kind === "base")
+      if (kind === "base") {
         tree.baseOverrides = [
           {
             path: "overrides.json",
@@ -604,6 +619,7 @@
             sha256: digest("overrides"),
           },
         ];
+      }
       const treeHash = digest(JSON.stringify(tree));
       save(path.join(directory, "tree.json"), tree);
       save(path.join(directory, "run.json"), { treeHash });
@@ -718,7 +734,7 @@
       viewportShotOptions,
       finiteAnimationsRunning,
       settleFiniteAnimations,
-    } = await import("./capture-page.mjs");
+    } = await import("../capture/capture-page.mjs");
     assert.deepEqual(viewportShotOptions("a/b.png"), {
       path: "a/b.viewport.png",
       animations: "disabled",
@@ -765,7 +781,7 @@
       ),
     );
     const source = readFileSync(
-      path.join(import.meta.dirname, "capture-page.mjs"),
+      path.join(import.meta.dirname, "../capture/capture-page.mjs"),
       "utf8",
     );
     const block = source.slice(
@@ -782,7 +798,7 @@
 
   test("an infinite animation lets the viewport paint settle only with animations disabled", async () => {
     const { viewportShotOptions, routePaint } =
-      await import("./capture-page.mjs");
+      await import("../capture/capture-page.mjs");
     const frames = [
       await white().png().toBuffer(),
       await dot(await white().png().toBuffer(), 1, 1, "red"),
@@ -807,9 +823,9 @@
 {
   const { default: assert } = await import("node:assert/strict");
   const { test } = await import("node:test");
-  const capture = await import("./capture-page.mjs");
+  const capture = await import("../capture/capture-page.mjs");
   const { sharp } = await import("./pixels.mjs");
-  const { symmetricCaptureProblem } = await import("./score.mjs");
+  const { symmetricCaptureProblem } = await import("../score.mjs");
 
   test("a moving map must reach a repeatable paint before capture accepts it", async () => {
     const frames = await Promise.all(
@@ -855,7 +871,7 @@
   const { default: assert } = await import("node:assert/strict");
   const { default: test } = await import("node:test");
   const { acceptablePairNotes } = await import("./capture-notes.mjs");
-  const { captureInputsHash } = await import("./evidence.mjs");
+  const { captureInputsHash } = await import("../shared/evidence.mjs");
 
   const autocomplete = {
     kind: "failed-api-request",
@@ -881,6 +897,12 @@
   function accepts(base, candidate, context = evidence, blank = false) {
     return acceptablePairNotes(base, candidate, 0, [], blank, context);
   }
+
+  test("matching capture errors fail even when inputs and images agree", () => {
+    for (const kind of ["app-bounds", "story-bounds", "page-error", "missing-fixture"]) {
+      assert.equal(accepts([{ kind }], [{ kind }]), false, kind);
+    }
+  });
 
   test("paired aborted autocomplete and iframe requests allow exact nonblank captures", () => {
     for (const note of [autocomplete, frame]) {

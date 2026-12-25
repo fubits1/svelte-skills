@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
-import { digest } from './fixtures.mjs'
+import { digest } from '../shared/evidence.mjs'
 
 const projectRequire = createRequire(resolve(process.env.VRT_PROJECT ?? '.', 'package.json'))
 export const sharp = projectRequire(
@@ -27,16 +27,19 @@ export function decodeRgba(bytes) {
 
 function blankContent({ info, data }, box, offscreenIsBlank = false) {
 	if (!box) throw new Error('Missing content box')
+
 	const { left, top, width, height } = box
 	const right = left + width
 	const bottom = top + height
 	if (![left, top, right, bottom].every(Number.isFinite)) throw new Error('Invalid content box')
+
 	const startX = Math.max(0, Math.ceil(left))
 	const startY = Math.max(0, Math.ceil(top))
 	const endX = Math.min(info.width, Math.floor(right))
 	const endY = Math.min(info.height, Math.floor(bottom))
 	if (startX >= endX || startY >= endY) {
 		if (offscreenIsBlank) return true
+
 		throw new Error('Empty content box')
 	}
 	// A colour covering 99.9% must win a majority vote. Verify its exact count.
@@ -46,10 +49,12 @@ function blankContent({ info, data }, box, offscreenIsBlank = false) {
 		for (let x = startX; x < endX; x++) {
 			const pixel = data.readUInt32BE((y * info.width + x) * 4)
 			if (!balance) colour = pixel
+
 			balance += pixel === colour ? 1 : -1
 		}
 	}
 	if (!balance) return false
+
 	let matches = 0
 	for (let y = startY; y < endY; y++) {
 		for (let x = startX; x < endX; x++) {
@@ -68,10 +73,12 @@ function viewportContentBox(record) {
 	const { contentBox, shotGeometry } = record ?? {}
 	const { main, viewport } = shotGeometry ?? {}
 	if (!contentBox || !viewport?.window || !main?.clipSpace) return
+
 	const origin =
 		main.clipSpace === 'element' ? main.targetDocumentRect : (main.clip ?? { x: 0, y: 0 })
 	const scroll = main.clipSpace === 'viewport' ? main.window : { scrollX: 0, scrollY: 0 }
 	if (!origin || !scroll) return
+
 	return {
 		...contentBox,
 		left: contentBox.left + origin.x + scroll.scrollX - viewport.window.scrollX,

@@ -18,30 +18,17 @@ export function assertNoInteriorOverlap(region) {
 		}
 
 		const hadStyleAttribute = element.getAttribute('style') !== null
-		const saved = ['inset', 'top', 'right', 'bottom', 'left'].map((name) => [
-			name,
-			inline.getPropertyValue(name),
-			inline.getPropertyPriority(name)
-		])
+		const css = inline.cssText
 		const before = element.getBoundingClientRect()
 		let flowRect
 		try {
 			inline.setProperty('inset', 'auto', 'important')
 			flowRect = element.getBoundingClientRect()
 		} finally {
-			inline.removeProperty('inset')
-			for (const [name, value, priority] of saved.slice(1)) {
-				if (value === '') inline.removeProperty(name)
-				else inline.setProperty(name, value, priority)
-			}
+			inline.cssText = css
 			if (!hadStyleAttribute && !inline.length) element.removeAttribute('style')
 		}
-		if (
-			saved.some(
-				([name, value, priority]) =>
-					inline.getPropertyValue(name) !== value || inline.getPropertyPriority(name) !== priority
-			)
-		) {
+		if (inline.cssText !== css) {
 			throw new Error('Sticky flow probe left an inline rewrite: ' + element.localName)
 		}
 
@@ -71,8 +58,9 @@ export function assertNoInteriorOverlap(region) {
 				rect.top >= bottom ||
 				rect.right <= region.x ||
 				rect.left >= right
-			)
+			) {
 				return false
+			}
 			if (rect.top <= region.y + 0.5 || rect.bottom >= bottom - 0.5) return false
 
 			// A full-width footer still touches both side edges when stranded halfway down the image.

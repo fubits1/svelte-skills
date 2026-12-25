@@ -1,18 +1,18 @@
-import { protectCli, redactData, writeDiagnostic } from "./redaction.mjs";
+import { protectCli, redactData } from "./shared/redaction.mjs";
 // Local review page: one card per failed screenshot pair with an "Accept" checkbox.
 // Usage: node owner-review.mjs [port]
 import { createServer } from "node:http";
-import { existsSync, readFileSync, renameSync } from "node:fs";
-import { reviewPassed } from "./review-result.mjs";
-import { bindingFor, reviewCategories, sameBinding } from "./acceptance.mjs";
-import { createHash } from "node:crypto";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { reviewPassed } from "./review/review-result.mjs";
+import { bindingFor, reviewCategories, sameBinding } from "./review/acceptance.mjs";
+import { digest } from "./shared/evidence.mjs";
 import { join, resolve } from "node:path";
 
 protectCli(import.meta.main);
 
-const dir = resolve("review");
-const reportPath = join(dir, "report.json");
-const acceptedPath = join(dir, "accepted.json");
+const reviewDirectory = resolve("review");
+const reportPath = join(reviewDirectory, "report.json");
+const acceptedPath = join(reviewDirectory, "accepted.json");
 const port = Number(process.argv[2] ?? 23400);
 
 const readReport = () =>
@@ -23,10 +23,14 @@ const loadAccepted = () =>
   existsSync(acceptedPath)
     ? JSON.parse(readFileSync(acceptedPath, "utf8"))
     : {};
-const saveAccepted = (accepted) => {
-  writeDiagnostic(acceptedPath + ".tmp", accepted);
+function saveAccepted(accepted) {
+  const decisions = Object.entries(accepted).map(([key, binding]) => [
+    key,
+    redactData(binding),
+  ]);
+  writeFileSync(acceptedPath + ".tmp", JSON.stringify(Object.fromEntries(decisions), null, 2) + "\n");
   renameSync(acceptedPath + ".tmp", acceptedPath);
-};
+}
 
 const escape = (text) =>
   String(text).replace(
@@ -34,7 +38,11 @@ const escape = (text) =>
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
   );
 
-function page() {
+function countAccepted(pairs, accepted, categories) {
+  return pairs.filter((pair) => accepted[pair.key] && categories[pair.key] !== "acceptance stale").length;
+}
+
+function renderPage() {
   const accepted = loadAccepted();
   const { pairs } = readReport();
   const categories = reviewCategories(pairs, accepted);
@@ -51,6 +59,7 @@ function page() {
         ["final", pair.final],
       ]) {
         if (!group) continue;
+
         for (const [label, image] of [
           ["", group],
           ...Object.entries(group.companions ?? {}),
@@ -71,16 +80,15 @@ function page() {
         )
         .join("");
       return `<section id="p${index}" class="${checked ? "done" : ""}">
-<label><input type="checkbox" data-key="${escape(pair.key)}" data-binding="${escape(JSON.stringify(binding ?? null))}" ${binding ? "" : "disabled"} ${checked ? "checked" : ""}> Accept as new baseline</label>
-<h2>${escape(pair.key)}</h2><p>${escape(categories[pair.key] ?? "")} ${escape(pair.message ?? "")}</p><div class="shots">${shots}</div></section>`;
+<label><input type="checkbox" name="accept" data-key="${escape(pair.key)}" data-binding="${escape(JSON.stringify(binding ?? null))}" ${binding ? "" : "disabled"} ${checked ? "checked" : ""}> Accept as new baseline</label>
+<h2 translate="no">${escape(pair.key)}</h2><p>${escape(categories[pair.key] ?? "")} ${escape(pair.message ?? "")}</p><div class="shots">${shots}</div></section>`;
     })
     .join("\n");
   return `<!doctype html><meta charset="utf-8"><title>Visual review</title>
 <style>
 body{font:14px system-ui;margin:16px;background:#1b1b1b;color:#ddd}
 header{position:sticky;top:0;background:#1b1b1b;padding:8px 0;z-index:1}
-section{border:1px solid #444;margin:12px 0;padding:8px}
-section.done{opacity:.45}
+section{border:1px solid #444;margin:12px 0;padding:8px;&.done{opacity:.45}}
 label{font-size:16px;font-weight:600;cursor:pointer}
 input{transform:scale(1.4);margin-right:8px}
 h2{font-size:13px;word-break:break-all;margin:6px 0}
@@ -88,26 +96,35 @@ h2{font-size:13px;word-break:break-all;margin:6px 0}
 figure{margin:0}
 img{max-width:560px;border:1px solid #555;background:#fff}
 </style>
-<header><b>${failed.length} review pairs</b> · accepted: <span id="count">${pairs.filter((pair) => accepted[pair.key] && categories[pair.key] !== "acceptance stale").length}</span></header>
+<header><b><span id="total">${failed.length}</span> review pairs</b> · accepted: <span id="count">${countAccepted(pairs, accepted, categories)}</span></header>
 ${cards}
 <script>
+const numbers = new Intl.NumberFormat(navigator.languages)
+for (const id of ['total', 'count']) {
+	const counter = document.getElementById(id)
+	counter.textContent = numbers.format(Number(counter.textContent))
+}
 document.addEventListener('change', async (event) => {
 	const box = event.target
 	if (!box.dataset.key) return
+
 	const response = await fetch('/accept', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: box.dataset.key, binding: JSON.parse(box.dataset.binding), accepted: box.checked }) })
 	if (!response.ok) { location.reload(); return }
 	const { count } = await response.json()
-	document.getElementById('count').textContent = count
+	document.getElementById('count').textContent = numbers.format(count)
 	box.closest('section').classList.toggle('done', box.checked)
 })
 </script>`;
 }
 
-createServer((request, response) => {
+const server = createServer((request, response) => {
   const url = new URL(request.url, "http://localhost");
   if (request.method === "GET" && url.pathname === "/") {
-    response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-    return response.end(page());
+    response.writeHead(200, {
+      "content-type": "text/html; charset=utf-8",
+      "content-security-policy": "frame-ancestors 'none'",
+    });
+    return response.end(renderPage());
   }
   if (request.method === "GET" && url.pathname === "/img") {
     const hash = url.searchParams.get("h");
@@ -117,7 +134,7 @@ createServer((request, response) => {
       return response.end();
     }
     const bytes = readFileSync(file);
-    if (createHash("sha256").update(bytes).digest("hex") !== hash) {
+    if (digest(bytes) !== hash) {
       response.writeHead(409);
       return response.end();
     }
@@ -154,10 +171,7 @@ createServer((request, response) => {
       const categories = reviewCategories(pairs, accepted);
       response.end(
         JSON.stringify({
-          count: pairs.filter(
-            (pair) =>
-              accepted[pair.key] && categories[pair.key] !== "acceptance stale",
-          ).length,
+          count: countAccepted(pairs, accepted, categories),
         }),
       );
     });
@@ -166,5 +180,5 @@ createServer((request, response) => {
   response.writeHead(404);
   response.end();
 }).listen(port, "127.0.0.1", () =>
-  console.log(`Review page: http://127.0.0.1:${port}/`),
+  console.log(`Review page: http://127.0.0.1:${server.address().port}/`),
 );

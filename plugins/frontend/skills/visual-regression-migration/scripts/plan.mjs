@@ -1,4 +1,4 @@
-import { protectCli, redactText, writeDiagnostic } from "./redaction.mjs";
+import { protectCli, redactText, writeDiagnostic } from "./shared/redaction.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { sanitize, storyNameFromExport } from "storybook/internal/csf";
@@ -7,13 +7,13 @@ import {
   changedQueries,
   deriveWidths,
   selectedWidths,
-} from "./breakpoints.mjs";
+} from "./plan/breakpoints.mjs";
 
 import {
   caseKey,
   requiresAccessProof,
   validAccessIntent,
-} from "./evidence.mjs";
+} from "./shared/evidence.mjs";
 
 protectCli(import.meta.main);
 
@@ -69,13 +69,13 @@ function selectedStories(entry) {
     Object.hasOwn(entry, "exports") !== Object.hasOwn(entry, "tag"),
     "Select exports or a tag",
   );
-  if ("exports" in entry)
-    assert(hasStrings(entry.exports), "Expected nonempty export names");
-  if ("tag" in entry)
+  if ("exports" in entry) assert(hasStrings(entry.exports), "Expected nonempty export names");
+  if ("tag" in entry) {
     assert(
       typeof entry.tag === "string" && entry.tag.trim(),
       "Expected tag name",
     );
+  }
 
   const stories = indexedStories.filter(
     (story) =>
@@ -107,8 +107,9 @@ function isLocalPath(path) {
     typeof path !== "string" ||
     !path.startsWith("/") ||
     path.startsWith("//")
-  )
+  ) {
     return false;
+  }
   if (path.includes("\\") || path.trim() !== path) return false;
 
   return new URL(path, planOrigin).origin === planOrigin;
@@ -134,8 +135,9 @@ function checkSteps(steps) {
       typeof step.selector === "string" && step.selector.trim(),
       "Step needs selector",
     );
-    if (step.action === "fill")
+    if (step.action === "fill") {
       assert(typeof step.value === "string", "fill needs a string value");
+    }
     if (step.action === "scroll") {
       assert(
         Number.isFinite(step.top) && Number.isFinite(step.left ?? 0),
@@ -219,6 +221,7 @@ for (const entry of manifest.entries) {
   ids.add(entry.id);
   if (entry.widths === undefined) entry.widths = runWidths;
   if (entry.print === undefined) entry.print = false;
+
   assert(typeof entry.print === "boolean", "Expected boolean entry.print");
   assert(
     !entry.print || manifest.print === true,
@@ -239,11 +242,12 @@ for (const entry of manifest.entries) {
       "Width outside manifest.widths: " + width,
     );
   }
-  if (entry.print)
+  if (entry.print) {
     assert(
       entry.auth === "anonymous",
       "Only public entries may opt into print",
     );
+  }
   if (requiresAccessProof(entry)) {
     assert(
       validAccessIntent(entry),
@@ -252,11 +256,12 @@ for (const entry of manifest.entries) {
     checkKeys(entry.account, ["user", "tenant"]);
   } else
     assert(entry.account === undefined, "Unexpected account on public row");
-  if (entry.content !== undefined)
+  if (entry.content !== undefined) {
     assert(
       typeof entry.content === "string" && entry.content.trim(),
       "Invalid content selector",
     );
+  }
   if (entry.clip !== undefined) {
     assert(typeof entry.clip === "string" && entry.clip.trim(), "Invalid clip");
   }
@@ -270,16 +275,19 @@ for (const entry of manifest.entries) {
   }
 
   for (const flag of ["waitForLoading", "fullContent", "mapCanvas"]) {
-    if (entry[flag] !== undefined)
+    if (entry[flag] !== undefined) {
       assert.equal(typeof entry[flag], "boolean", "Invalid " + flag);
+    }
   }
-  if (entry.readySelector !== undefined)
+  if (entry.readySelector !== undefined) {
     assert(
       typeof entry.readySelector === "string" && entry.readySelector.trim(),
       "Invalid readySelector",
     );
-  if (entry.fixtureSource !== undefined)
+  }
+  if (entry.fixtureSource !== undefined) {
     assert.equal(entry.fixtureSource, "candidate", "Invalid fixture source");
+  }
 
   if (entry.waitMs !== undefined) {
     assert(
@@ -295,8 +303,7 @@ for (const entry of manifest.entries) {
       "State needs a terminal selector",
     );
   }
-  if (entry.kind !== "story")
-    assert(isLocalPath(entry.path), "Use a local route");
+  if (entry.kind !== "story") assert(isLocalPath(entry.path), "Use a local route");
 
   uncovered.push(...missing);
   entry.widths = widths;

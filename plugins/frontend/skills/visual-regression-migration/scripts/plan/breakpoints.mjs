@@ -75,6 +75,7 @@ function files(root, inputs) {
 	const result = new Set()
 	for (const input of inputs) {
 		if (stylesheet.test(input) && existsSync(path.join(root, input))) result.add(input)
+
 		for (const file of globSync(path.join(input, '**/*.{svelte,css,scss,pcss,postcss}'), {
 			cwd: root,
 			exclude: ['**/node_modules/**', '**/.svelte-kit/**', '**/build/**', '**/.git/**']
@@ -124,13 +125,17 @@ export function changedQueries(base, candidate, inputs) {
 						let ancestor = rule.parent;
 						!touched && ancestor?.source && ancestor.type !== 'root';
 						ancestor = ancestor.parent
-					)
-						touched = hit(ancestor.source.start.line, ancestor.source.start.line)
+					) {
+						const first = ancestor.first
+						const opening = first.source.start.line - first.raws.before.split('\n').length + 1
+						touched = hit(ancestor.source.start.line, opening)
+					}
 					const media = []
 					for (let parent = rule.parent; parent; parent = parent.parent)
-						if (parent.type === 'atrule' && parent.name.toLowerCase() === 'media')
+						if (parent.type === 'atrule' && parent.name.toLowerCase() === 'media') {
 							media.unshift(parent.params)
-					if (touched)
+						}
+					if (touched) {
 						found.push({
 							file,
 							side: side === 0 ? 'base' : 'candidate',
@@ -138,6 +143,7 @@ export function changedQueries(base, candidate, inputs) {
 							query: rule.params,
 							...(media.length && { media })
 						})
+					}
 				})
 			}
 		}
@@ -171,8 +177,9 @@ export function deriveWidths(entry, queries, settings) {
 
 		const name = query.match(containerName)?.[0].trim() ?? '*'
 		const container = settings.containers?.[entry.id]?.[name]
-		if (type === 'container')
+		if (type === 'container') {
 			assert(container?.selector, 'Supply query container for ' + file + ': ' + query)
+		}
 
 		const mediaMatch = widths.some((width) =>
 			(entry.print ? ['screen', 'print'] : ['screen']).some((medium) =>
@@ -206,5 +213,6 @@ export function deriveWidths(entry, queries, settings) {
 			Array.from(sizes, (width) => [...group, { selector, width }])
 		)
 	if (containers.size) probes.unshift([])
+
 	return { widths, probes, uncovered }
 }

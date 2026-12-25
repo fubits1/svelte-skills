@@ -1,6 +1,6 @@
-import { errorLine, protectCli, redactData } from "./redaction.mjs";
-import { applyReviewResults } from "./review-result.mjs";
-import { acceptedFile, acceptedPairs, counts } from "./coverage.mjs";
+import { errorLine, protectCli, redactData } from "./shared/redaction.mjs";
+import { applyReviewResults, reviewPictures } from "./review/review-result.mjs";
+import { acceptedFile, acceptedPairs, counts } from "./review/coverage.mjs";
 import assert from "node:assert/strict";
 import {
   existsSync,
@@ -15,9 +15,28 @@ protectCli(import.meta.main);
 
 const [reportFile, previousFile] = process.argv.slice(2);
 if (import.meta.main) assert(reportFile, "proof-watch.mjs REPORT [CHECKPOINT]");
+
 const read = (file) => redactData(JSON.parse(readFileSync(file, "utf8")));
 
-export { counts } from "./coverage.mjs";
+export { counts } from "./review/coverage.mjs";
+
+export function getBindingFiles(pair) {
+  const files = [];
+  for (const { image } of reviewPictures(pair)) {
+    for (const { name, path } of image?.attachments ?? []) {
+      if (!path || !["reference", "actual"].includes(name)) continue;
+
+      files.push(path);
+      if (
+        image.reason === "Missing or different target position inside the story crop" ||
+        image.notes?.base?.length || image.notes?.candidate?.length
+      ) {
+        files.push(path.replace(/\.png$/, ".json"));
+      }
+    }
+  }
+  return files;
+}
 
 const signed = (value, digits) =>
   (value < 0 ? "-" : "+") + Math.abs(value).toFixed(digits);
@@ -41,10 +60,12 @@ if (import.meta.main) {
       const watched = [reportFile];
       const decisions = acceptedFile();
       if (existsSync(decisions)) watched.push(decisions);
+
       const revision = [...watched, ...decisionImages]
         .map((file) => {
           const stat = statSync(file, { bigint: true, throwIfNoEntry: false });
           if (!stat) return file + "/missing";
+
           return [stat.ino, stat.mtimeNs, stat.ctimeNs, stat.size].join("/");
         })
         .join("|");
@@ -53,11 +74,7 @@ if (import.meta.main) {
         const accepted = acceptedPairs(report);
         decisionImages = report.pairs
           .filter((pair) => accepted[pair.key])
-          .flatMap((pair) =>
-            (pair.attachments ?? [])
-              .filter((image) => ["reference", "actual"].includes(image.name))
-              .map((image) => image.path),
-          );
+          .flatMap(getBindingFiles);
         const now = counts(report, accepted);
         applyReviewResults(report, now.categories);
         console.log(
@@ -96,6 +113,7 @@ if (import.meta.main) {
       lastError = undefined;
     } catch (error) {
       if (error.message !== lastError) console.error(errorLine(error.message));
+
       lastError = error.message;
     }
     await setTimeout(1000);

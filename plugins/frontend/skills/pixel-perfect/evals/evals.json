@@ -16,8 +16,8 @@
       "prompt": "Compare the attached before and after screenshots for exact parity. Tell me where they differ and whether you can tell what CSS caused it.",
       "expected_output": "Routes the pair to visual regression when available. Identifies one changed pixel at (1999, 0). Does not infer a CSS cause from images.",
       "files": [
-        "../../visual-regression-migration/scripts/acceptance-fixtures/reference.png",
-        "../../visual-regression-migration/scripts/acceptance-fixtures/actual.png"
+        "../../visual-regression-migration/scripts/review/acceptance-fixtures/reference.png",
+        "../../visual-regression-migration/scripts/review/acceptance-fixtures/actual.png"
       ],
       "expectations": [
         "Routes the pair to visual regression when available",

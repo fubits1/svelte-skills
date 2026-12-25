@@ -1,14 +1,12 @@
-import { errorLine, redactData, redactFixture } from "./redaction.mjs";
+import { errorLine, redactData, redactFixture } from "../shared/redaction.mjs";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { digest } from "../shared/evidence.mjs";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { frameDocumentStub } from "./capture-scope.mjs";
 import { isDeepStrictEqual } from "node:util";
 
-export function digest(content) {
-  return createHash("sha256").update(content).digest("hex");
-}
+export { digest };
 
 export async function retainAppRecording(
   verify,
@@ -77,6 +75,7 @@ const livePostPaths = new Set();
 function redactAnswer(answer, key, notificationPollKey) {
   const { headers, body } = redactFixture(answer);
   if (key === notificationPollKey) delete headers.date;
+
   return { ...answer, headers, body };
 }
 
@@ -104,6 +103,7 @@ export function assertFixtureHash(
   phase,
 ) {
   if (pin === observed) return;
+
   let pathname = new URL(pagePath, "http://localhost").pathname;
   let group = phase;
   if (records.exchanges && observation.groups) {
@@ -147,11 +147,13 @@ export function assertStoryFixtures(
   observedGroups,
 ) {
   const pin = path.join(directory, stem + ".fixture-hash.json");
-  if (!existsSync(pin))
+  if (!existsSync(pin)) {
     throw new Error(
       "Missing recorded fixture hash: the recording of this key did not complete",
     );
+  }
   if (JSON.parse(readFileSync(pin, "utf8")) === observedHash) return;
+
   const groups = path.join(directory, stem + ".fixture-groups.json");
   let message = "Story fixtures differ from recording";
   if (existsSync(groups) && observedGroups) {
@@ -224,8 +226,9 @@ function observeStoryWorker({
           (panelId &&
             location.pathname === "/iframe.html" &&
             new URL(location.href ?? origin).searchParams.get("id") === panelId)
-        )
+        ) {
           state.previewStarted = true;
+        }
 
         return;
       }
@@ -252,11 +255,12 @@ function observeStoryWorker({
               (error) => ({ error }),
             );
           port.postMessage = (message, ...transfer) => {
-            if (message.type !== "MOCK_RESPONSE")
-              return send(message, ...transfer);
+            if (message.type !== "MOCK_RESPONSE") return send(message, ...transfer);
+
             reserved
               .then(({ answer, error }) => {
                 if (error) throw error;
+
                 const bytes =
                   answer.body === null
                     ? null
@@ -275,8 +279,8 @@ function observeStoryWorker({
           const port = ports[0];
           const send = port.postMessage.bind(port);
           port.postMessage = (message, ...transfer) => {
-            if (message.type !== "MOCK_RESPONSE")
-              return send(message, ...transfer);
+            if (message.type !== "MOCK_RESPONSE") return send(message, ...transfer);
+
             setTimeout(() => send(message, ...transfer), replyDelayMs);
           };
         }
@@ -291,8 +295,7 @@ function observeStoryWorker({
       if (!reply) return;
 
       state.pending.delete(id);
-      if (!reply.guarded && type === "RESPONSE" && !payload.isMockedResponse)
-        return;
+      if (!reply.guarded && type === "RESPONSE" && !payload.isMockedResponse) return;
       if (
         type === "REQUEST_ERROR" ||
         !payload.isMockedResponse ||
@@ -316,7 +319,7 @@ function observeStoryWorker({
       const [observed, original] = response.body?.tee() ?? [null, null];
       response.body = original;
       const bytes = promoted ? new Response(observed).arrayBuffer() : undefined;
-      if (promoted)
+      if (promoted) {
         reply.answer = bytes.then((buffer) => ({
           label: reply.label,
           request: new Uint8Array(payload.request.body).toBase64(),
@@ -325,6 +328,7 @@ function observeStoryWorker({
           headers: response.headers,
           body: observed ? new Uint8Array(buffer).toBase64() : null,
         }));
+      }
       reply.digest = Promise.all([
         hash(payload.request.body),
         bytes ? bytes.then(hash) : hash(observed),
@@ -341,6 +345,7 @@ function observeStoryWorker({
 
 export async function identifyFrameMask(note, request, masks) {
   if (!masks?.length || request.resourceType() !== "document") return note;
+
   try {
     for (
       let frame = request.frame();
@@ -401,6 +406,7 @@ export async function installFixtures(
     options.storyPanel && new URL(pagePath, origin).searchParams.get("id");
   const offlineCanvas = options.mapCanvas === true;
   if (offlineCanvas) assert(story, "Offline canvas capture requires a story");
+
   const staticRoot = offlineCanvas && realpathSync(options.staticRoot);
   const promoted =
     story && (options.fixtureSource === "candidate" || offlineCanvas);
@@ -501,6 +507,7 @@ export async function installFixtures(
 
   async function serveAsset(route, url) {
     if (!offlineCanvas) return route.continue();
+
     try {
       const filename = realpathSync(
         path.join(
@@ -520,10 +527,11 @@ export async function installFixtures(
     }
   }
 
-  if (offlineCanvas)
+  if (offlineCanvas) {
     await context.routeWebSocket("**/*", () =>
       errors.push("Unexpected offline canvas WebSocket"),
     );
+  }
   await context.route("**/*", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -560,8 +568,9 @@ export async function installFixtures(
         panelId &&
         url.pathname === "/iframe.html" &&
         url.searchParams.get("id") === panelId;
-      if (document && manager && method === "GET" && !previewAdmitted)
+      if (document && manager && method === "GET" && !previewAdmitted) {
         return serveAsset(route, url);
+      }
       if (api || (document && (!(navigation || preview) || previewAdmitted))) {
         return blocked(
           route,
@@ -572,8 +581,9 @@ export async function installFixtures(
         previewAdmitted = true;
         if (preview) return serveAsset(route, url);
       }
-      if (panelId && method === "GET" && url.pathname === "/favicon.svg")
+      if (panelId && method === "GET" && url.pathname === "/favicon.svg") {
         return serveAsset(route, url);
+      }
       if (
         !document &&
         method === "GET" &&
@@ -675,8 +685,7 @@ export async function installFixtures(
     assert.equal(errors.length, 0, errors.join(", "));
     assert.equal(pending.size, 0, "API requests still pending at screenshot");
     for (const [key, answers] of story ? [] : dataEntries()) {
-      if (repeatablePoll && key === notificationPollKey && seen.has(key))
-        continue;
+      if (repeatablePoll && key === notificationPollKey && seen.has(key)) continue;
       if (requiredByKey.has(key)) {
         const required = requiredByKey.get(key);
         const count = seen.get(key) ?? 0;
@@ -717,8 +726,7 @@ export async function installFixtures(
       const short = expected.filter(
         ([key, count]) => (seen.get(key) ?? 0) < count,
       );
-      if (!short.length && !pending.size && Date.now() - lastActivity >= 300)
-        break;
+      if (!short.length && !pending.size && Date.now() - lastActivity >= 300) break;
       if (short.length && Date.now() >= deadline) {
         const counts = short.map(
           ([key, count]) => key + " " + (seen.get(key) ?? 0) + "/" + count,
@@ -784,6 +792,7 @@ export async function installFixtures(
     replay?.verify();
     const ordered = fixtureGroups(replies);
     if (options.fixtureObservation) options.fixtureObservation.groups = ordered;
+
     return digest(
       JSON.stringify(
         Object.keys(ordered)

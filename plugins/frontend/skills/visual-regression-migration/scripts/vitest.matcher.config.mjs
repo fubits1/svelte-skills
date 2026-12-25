@@ -4,7 +4,7 @@ import { basename, join, resolve } from 'node:path'
 import { playwright } from '@vitest/browser-playwright'
 import { defineConfig } from 'vitest/config'
 
-import { readVerifiedPng, readJson } from './evidence.mjs'
+import { readVerifiedPng, readJson } from './shared/evidence.mjs'
 
 function pilotImage(path) {
 	assert(path.endsWith('.png'), 'Expected captured PNG')
@@ -14,7 +14,7 @@ function pilotImage(path) {
 
 export default defineConfig(() => {
 	const root = import.meta.dirname
-	const include = ['matcher.test.mjs']
+	const include = ['review/matcher.test.mjs']
 	if (!process.env.VITEST) return { root, test: { include } }
 
 	assert(process.env.VRT_REFERENCE, 'set VRT_REFERENCE to the reference PNG')

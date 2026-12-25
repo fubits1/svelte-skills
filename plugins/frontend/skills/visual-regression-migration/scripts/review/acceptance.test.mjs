@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { join } from "node:path";
 import { test } from "node:test";
 import { bindingFor } from "./acceptance.mjs";
 import { counts } from "./coverage.mjs";
+import { captureInputsHash, digest } from "../shared/evidence.mjs";
 
 function attachment(name, file = name) {
   const path = join(import.meta.dirname, "acceptance-fixtures", file + ".png");
   return {
     name,
     path,
-    hash: createHash("sha256").update(readFileSync(path)).digest("hex"),
+    hash: digest(readFileSync(path)),
   };
 }
 
@@ -62,6 +62,67 @@ function check(row, decision, pass, category) {
   assert.equal(stats.categories.sample, category);
 }
 
+test("an incomplete script GET on one side binds only with successful matching captures", (t) => {
+  const inputs = { setupHash: "a".repeat(64), fixtureHash: "b".repeat(64) };
+  const directory = mkdtempSync(join(import.meta.dirname, "probe-"));
+  t.after(() => rmSync(directory, { recursive: true }));
+  const notes = { base: [], candidate: [{ kind: "incomplete-request", detail: "GET script /app.js" }] };
+  function saveCapture(name, treeHash, captureNotes, changes = {}) {
+    const capture = {
+      ...inputs, inputsHash: captureInputsHash(inputs), ok: true, key: pair.key,
+      phase: "final", pngHash: reference.hash, treeHash, notes: captureNotes, ...changes,
+    };
+    writeFileSync(join(directory, name + ".json"), JSON.stringify(capture));
+  }
+  const attachments = ["reference", "actual"].map((name) => {
+    const path = join(directory, name + ".png");
+    copyFileSync(reference.path, path);
+    return { ...reference, name, path };
+  });
+  const image = { attachments, blank: false, differing: 0 };
+  const row = {
+    ...pair, ...image, notes, phase: "final", passed: true,
+    baseTree: "base", candidateTree: "candidate", companions: { viewport: image },
+  };
+  saveCapture("reference", row.baseTree, notes.base);
+  saveCapture("actual", row.candidateTree, notes.candidate);
+  assert.ok(bindingFor(row));
+  check(row, accepted, 1, undefined);
+  for (const change of [{ ok: false }, { inputsHash: "c".repeat(64) }, { notes: [] }]) {
+    saveCapture("actual", row.candidateTree, notes.candidate, change);
+    assert.equal(bindingFor(row), undefined);
+  }
+
+  const frame = [{ kind: "incomplete-request", detail: "GET document /frame", frameMask: ".embed" }];
+  saveCapture("reference", row.baseTree, frame);
+  saveCapture("actual", row.candidateTree, frame);
+  const masked = { ...row, notes: { base: frame, candidate: frame } };
+  assert.equal(bindingFor(masked), undefined);
+  assert.ok(bindingFor({ ...masked, masks: [".embed"] }));
+});
+
+test("owner decisions watch both phases, companions and story geometry", async () => {
+  const { getBindingFiles } = await import("../proof-watch.mjs");
+  const createImage = (name) => ({
+    attachments: ["reference", "actual", "diff"].map((role) => ({
+      name: role, path: name + "-" + role + ".png",
+    })),
+  });
+  const row = {
+    ...createImage("initial"),
+    reason: "Missing or different target position inside the story crop",
+    companions: { viewport: createImage("viewport"), overlay: createImage("overlay") },
+    final: { ...createImage("final"), companions: { viewport: createImage("final-viewport") } },
+  };
+  const expected = ["reference", "actual"].flatMap((role) => [
+    "initial-" + role + ".json",
+    ...["initial", "viewport", "overlay", "final", "final-viewport"].map((name) => name + "-" + role + ".png"),
+  ]);
+  assert.deepEqual(getBindingFiles(row).sort(), expected.sort());
+  const noted = { ...createImage("request"), notes: { base: [{ kind: "failed-request" }] } };
+  assert.ok(getBindingFiles(noted).includes("request-actual.json"));
+});
+
 test("review config binds story geometry before freezing and checks companion files", async (t) => {
   const row = {
     ...companionPair,
@@ -100,11 +161,11 @@ test("review config binds story geometry before freezing and checks companion fi
     ["vitest/config", "export const defineConfig = fn => fn"],
     ["@vitest/browser-playwright", "export const playwright = () => ({})"],
     [
-      "./coverage.mjs",
+      "./review/coverage.mjs",
       "export const { acceptedPairs, componentCoverage } = globalThis.__reviewEvidence",
     ],
     [
-      "./evidence.mjs",
+      "./shared/evidence.mjs",
       "export const { readJson, freezeAttachments } = globalThis.__reviewEvidence",
     ],
   ]);
@@ -127,7 +188,7 @@ test("review config binds story geometry before freezing and checks companion fi
     delete globalThis.__reviewEvidence;
     process.env = original;
   });
-  const { default: configure } = await import("./vitest.compare.config.mjs");
+  const { default: configure } = await import("../vitest.compare.config.mjs");
   const { test: options } = await configure();
   const report = options.provide.visualReport;
   assert.deepEqual(options.tags.map(({ name }) => name), ["review"]);
@@ -415,7 +476,7 @@ test("Blank final recovery binds the reviewed initial phase", () => {
 });
 
 test("Missing evidence defeats reviewable pixels", async () => {
-  const { ownerPairProblem } = await import("./capture-page.mjs");
+  const { ownerPairProblem } = await import("../capture/capture-page.mjs");
   check(
     {
       ...companionPair,

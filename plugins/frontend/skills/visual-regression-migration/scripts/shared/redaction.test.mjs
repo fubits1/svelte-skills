@@ -18,7 +18,7 @@ test("failed recording sidecar and diagnostic output discard credentials and tra
   const example = "made-up-regression-value";
   const worker = `
 		import { writeFileSync } from 'node:fs'
-		import { retainAppRecording } from './fixtures.mjs'
+		import { retainAppRecording } from '../capture/fixtures.mjs'
 		const note = 'timeout https://u:' + process.argv[2] + '@example.invalid/\\nrequest trace'
 		await retainAppRecording(null, {}, [note], null, data => {
 			writeFileSync(process.argv[1], JSON.stringify(data))
@@ -50,6 +50,7 @@ test("credential patterns are detected and removed from structured and inline ev
     "Set-Cookie",
     "Authorization",
     "Proxy-Authorization",
+    "token",
     "x-auth-token",
     "X-CSRF-Token",
     "X-XSRF-Token",
@@ -88,6 +89,19 @@ test("credential patterns are detected and removed from structured and inline ev
     assert.equal(containsCredential(text), true);
     assert.equal(errorLine(text).includes(secret), false);
   }
+});
+
+test("session responses drop opaque tokens and retain application fields", () => {
+  const data = { user: { token: "synthetic-marker", tokenCount: 2 } };
+  const body = Buffer.from(JSON.stringify(data)).toString("base64");
+  assert.equal(containsCredential(JSON.stringify({ body })), true);
+  assert.equal(containsCredential("Token: synthetic-marker"), true);
+  const safe = redactFixture({ body });
+  assert.deepEqual(JSON.parse(Buffer.from(safe.body, "base64")), {
+    user: { tokenCount: 2 },
+  });
+  assert.equal(containsCredential(JSON.stringify(safe)), false);
+  assert.equal(errorLine("token=synthetic-marker"), "[redacted]");
 });
 
 test("encoded recording bodies round trip with sensitive fields removed", () => {

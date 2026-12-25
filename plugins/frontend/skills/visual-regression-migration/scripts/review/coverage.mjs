@@ -12,8 +12,8 @@ export function acceptedFile() {
 
 export function acceptedPairs(report) {
   const file = acceptedFile();
-  if (!process.env.VRT_ACCEPTED && !existsSync(file))
-    return report.accepted ?? {};
+  if (!process.env.VRT_ACCEPTED && !existsSync(file)) return report.accepted ?? {};
+
   return JSON.parse(readFileSync(file, "utf8"));
 }
 

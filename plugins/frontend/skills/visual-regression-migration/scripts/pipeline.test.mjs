@@ -10,6 +10,7 @@
     readFileSync,
     realpathSync,
     rmSync,
+    symlinkSync,
     writeFileSync,
   } = await import("node:fs");
   const { createRequire } = await import("node:module");
@@ -17,14 +18,15 @@
   const { createInterface } = await import("node:readline");
   const { test } = await import("node:test");
   const { digest, installFixtures, readSeedAnswers } =
-    await import("./fixtures.mjs");
+    await import("./capture/fixtures.mjs");
   const { identifyStoryHarness, identifyTree } =
-    await import("./tree-identity.mjs");
+    await import("./plan/tree-identity.mjs");
 
-  const { deriveWidths } = await import("./breakpoints.mjs");
-  const { entryMapStyle, measureStory } = await import("./capture-page.mjs");
+  const { resolveScssParser } = await import("./shared/style-helpers.mjs");
+  const { changedQueries, deriveWidths } = await import("./plan/breakpoints.mjs");
+  const { entryMapStyle, measureStory } = await import("./capture/capture-page.mjs");
   const { freezeAttachments, parseListenerPid } =
-    await import("./evidence.mjs");
+    await import("./shared/evidence.mjs");
 
   await test("capture requires one distinct listener PID among lsof fields", () => {
     const port = "4000";
@@ -101,6 +103,24 @@
   });
 
   const entry = { id: "card", kind: "route", path: "/", auth: "anonymous" };
+
+  await test("multiline media and container changes include nested queries", (t) => {
+    const base = workspace(t);
+    const candidate = workspace(t);
+    t.mock.property(process, "env", { ...process.env, VRT_SCSS_PARSER: resolveScssParser() });
+    for (const outer of ["@media screen and", "@container card"]) {
+      for (const [folder, width] of [[base, 700], [candidate, 500]]) {
+        const css = `${outer}\n  (min-width: ${width}px) {
+          @media (max-width: 600px) { .card { color: red } }
+        }`;
+        writeFileSync(path.join(folder, "card.css"), css);
+      }
+      const queries = changedQueries(base, candidate, ["card.css"]);
+      const nested = queries.filter((rule) => rule.query === "(max-width: 600px)");
+      assert.deepEqual(nested.map((rule) => rule.side), ["base", "candidate"]);
+    }
+  });
+
   function planManifest(t, settings, entries = [entry], queries = []) {
     const folder = workspace(t);
     mkdirSync(path.join(folder, "base"));
@@ -122,9 +142,7 @@
       {
         env: {
           ...process.env,
-          VRT_SCSS_PARSER: createRequire(
-            import.meta.resolve("stylelint"),
-          ).resolve("postcss-scss"),
+          VRT_SCSS_PARSER: resolveScssParser(),
           VRT_PROJECT: folder,
           VRT_BASE: path.join(folder, "base"),
           VRT_INPUTS: '["card.css"]',
@@ -283,7 +301,7 @@
   });
 
   await test("account probe requires an authenticated identity and the scheduled grant", async () => {
-    const { probeAccount, verifiedAccess } = await import("./evidence.mjs");
+    const { probeAccount, verifiedAccess } = await import("./shared/evidence.mjs");
     const account = { user: 1, tenant: 1 };
     const intent = { auth: "authenticated", account, protected: { grant: "viewReports", marker: "#ready" } };
     const context = {};
@@ -306,7 +324,7 @@
   });
 
   await test("a successful nonblank story prepares an independent render-only phase", async () => {
-    const { captureStoryPhases } = await import("./evidence.mjs");
+    const { captureStoryPhases } = await import("./shared/evidence.mjs");
     const paths = [];
     const capture = async (path, phase, finalInputsHash) => {
       paths.push([path, phase, finalInputsHash]);
@@ -330,7 +348,7 @@
   });
 
   await test("capture reports a play assertion even before storyFinished", async (t) => {
-    const { capturePage } = await import("./capture-page.mjs");
+    const { capturePage } = await import("./capture/capture-page.mjs");
     const channel = {
       last: (name) =>
         name === "playFunctionThrewException"
@@ -349,6 +367,7 @@
       waitForFunction: async (check, id) => {
         const value = check(id);
         if (!value) throw new Error("Timed out waiting for storyFinished");
+
         return { jsonValue: async () => value };
       },
     };
@@ -591,7 +610,10 @@
     const folder = repository.tree;
     const file = "Example.stories.svelte";
     const tracked = ".node-version";
-    const revision = repository.commit({ [tracked]: "1.0.0\n" }, "first");
+    const revision = repository.commit(
+      { [tracked]: "1.0.0\n", ".gitignore": "src/theme.css\nsrc/build/\n" },
+      "first",
+    );
     writeFileSync(path.join(folder, file), "story fixture");
     const override = {
       path: file,
@@ -630,6 +652,23 @@
     assert.deepEqual(identify().candidateAdditions, [modified, override]);
     setOverrides([override, { ...modified, sha256: override.sha256 }]);
     assert.throws(identify, /SHA-256 mismatch/);
+
+    process.env.VRT_INPUTS = '["src"]';
+    const css = "p{color:red}";
+    const theme = { ...override, path: "src/theme.css", sha256: digest(css) };
+    mkdirSync(path.join(folder, "src/build"), { recursive: true });
+    writeFileSync(path.join(folder, theme.path), css);
+    setOverrides([]);
+    assert.throws(identify, /Candidate has untracked source inputs: src\/theme.css/);
+    setOverrides([theme]);
+    const identity = identify();
+    assert.deepEqual(identity.candidateAdditions, [theme]);
+    writeFileSync(path.join(folder, "src/build/output.css"), css);
+    assert.deepEqual(identify(), identity);
+    writeFileSync(path.join(folder, theme.path), "p{color:blue}");
+    assert.throws(identify, /SHA-256 mismatch/);
+    setOverrides([{ ...theme, sha256: digest("p{color:blue}") }]);
+    assert.notEqual(identify().untrackedHash, identity.untrackedHash);
   });
 
   await test("candidate accepts an owner-approved deletion only with a deleted entry", (t) => {
@@ -684,12 +723,23 @@
     const files = ["src/One.svelte", "src/Two.svelte"];
     const revision = repository.commit(
       {
+        ".gitignore": "node_modules/\n",
         [files[0]]:
           "<p>One</p>\n<style>\n  p {\n    color: red;\n  }\n</style>\n",
         [files[1]]:
           "<p>Two</p>\n<style>\n  p {\n    color: blue;\n  }\n</style>\n",
       },
       "first",
+    );
+    const project = createRequire(
+      path.resolve(process.env.VRT_PROJECT ?? ".", "package.json"),
+    );
+    const modules = path.join(candidate, "node_modules");
+    mkdirSync(modules);
+    symlinkSync(
+      path.dirname(project.resolve("svelte/package.json")),
+      path.join(modules, "svelte"),
+      "junction",
     );
     for (const file of files) {
       mkdirSync(path.dirname(path.join(base, file)), { recursive: true });
@@ -849,7 +899,7 @@
   });
 
   await test("replay notes tolerate only visual asset failures at zero pixels", async () => {
-    const { acceptableNotes } = await import("./capture-notes.mjs");
+    const { acceptableNotes } = await import("./score/capture-notes.mjs");
     for (const side of ["base", "cand"]) {
       const notes = [
         { kind: "incomplete-request", detail: "GET font " + digest("font") },
@@ -882,8 +932,8 @@
   });
 
   await test("Failed API image GET retains its data classification", async () => {
-    const { failedRequestNote } = await import("./fixtures.mjs");
-    const { acceptableNotes } = await import("./capture-notes.mjs");
+    const { failedRequestNote } = await import("./capture/fixtures.mjs");
+    const { acceptableNotes } = await import("./score/capture-notes.mjs");
     const request = {
       method: () => "GET",
       resourceType: () => "image",
@@ -900,7 +950,7 @@
   });
 
   await test("Asset GET cannot excuse an incomplete crop", async () => {
-    const { acceptableNotes } = await import("./capture-notes.mjs");
+    const { acceptableNotes } = await import("./score/capture-notes.mjs");
     const replay = {
       kind: "capture-evidence",
       detail: "Missing completed replay",
@@ -929,8 +979,8 @@
   });
 
   await test("Incomplete asset GETs on one side pass only at 0 differing pixels", async () => {
-    const { acceptablePairNotes } = await import("./capture-notes.mjs");
-    const { captureInputsHash } = await import("./evidence.mjs");
+    const { acceptablePairNotes } = await import("./score/capture-notes.mjs");
+    const { captureInputsHash } = await import("./shared/evidence.mjs");
     const setupHash = "a".repeat(64);
     const fixtureHash = "b".repeat(64);
     const record = {
@@ -964,7 +1014,7 @@
   });
 
   await test("blank threshold includes exactly 999 of 1000 pixels of any one colour", async () => {
-    const { isBlankPng, sharp } = await import("./pixels.mjs");
+    const { isBlankPng, sharp } = await import("./score/pixels.mjs");
     const data = Buffer.alloc(4000, 255);
     async function blank() {
       return isBlankPng(
@@ -985,7 +1035,7 @@
         (blank ? "blank" : "unchecked") +
         " pair",
       async () => {
-        const { counts } = await import("./coverage.mjs");
+        const { counts } = await import("./review/coverage.mjs");
         const result = counts({
           proofVersion: 3,
           pairs: [
@@ -1067,7 +1117,7 @@
   );
 
   await test("scoring and provenance", async (t) => {
-    const { sharp } = await import("./pixels.mjs");
+    const { sharp } = await import("./score/pixels.mjs");
     const { score, readJson } = await import("./score.mjs");
     const folder = workspace(t);
     const save = (path, value) => writeFileSync(path, JSON.stringify(value));
@@ -1105,7 +1155,7 @@
         index: "a".repeat(40),
         workingDiff: "b".repeat(40),
       };
-      if (kind === "base")
+      if (kind === "base") {
         tree.baseOverrides = [
           {
             path: "overrides.json",
@@ -1113,6 +1163,7 @@
             sha256: digest("overrides"),
           },
         ];
+      }
       const treeHash = digest(JSON.stringify(tree));
       save(path.join(directory, "tree.json"), tree);
       save(path.join(directory, "run.json"), { treeHash });
@@ -1195,7 +1246,7 @@
         assert(pair.companions.viewport.differing > 0);
         assert.equal(pair.passed, false);
         assert.match(pair.reason, /companion/i);
-        const { bindingFor } = await import("./acceptance.mjs");
+        const { bindingFor } = await import("./review/acceptance.mjs");
         const changedRecord = readJson(sidecar);
         save(sidecar, {
           ...changedRecord,
@@ -1258,7 +1309,7 @@
     await t.test(
       "score proves paired iframe notes only with successful nonblank matching PNGs",
       async () => {
-        const { captureInputsHash } = await import("./evidence.mjs");
+        const { captureInputsHash } = await import("./shared/evidence.mjs");
         const [entry] = plan;
         const left = capture("paired-note-base", "base", "1", [entry]);
         const right = capture("paired-note-candidate", "candidate", "3", [
@@ -1371,17 +1422,19 @@
             .toBuffer();
           writeFileSync(path.join(dir, entry.key + ".png"), image);
           const ownerEvidence = { ...readJson(recordPath).ownerEvidence };
-          if (name === "later GIF frame")
+          if (name === "later GIF frame") {
             ownerEvidence.gif = {
               frames: ["same", index ? "changed" : "original"],
             };
-          if (name === "native response")
+          }
+          if (name === "native response") {
             ownerEvidence.exchanges = [
               {
                 key: "same request body",
                 occurrences: [index ? "changed" : "original"],
               },
             ];
+          }
           save(recordPath, {
             ...readJson(recordPath),
             pngHash: digest(image),
@@ -1726,7 +1779,7 @@
       assert.equal((await compare("wrong-side")).passed, false);
       save(sidecar, record);
       for (const field of ["fixtureHash", "clock", "harness"]) {
-        const { captureInputsHash } = await import("./evidence.mjs");
+        const { captureInputsHash } = await import("./shared/evidence.mjs");
         const inputs = {
           fixtureHash: "fixture",
           clock: "clock",
@@ -1823,7 +1876,7 @@
 
     await t.test("Map layers hidden in every frame", async () => {
       const { mapExclusionStyle, installMapExclusion } =
-        await import("./capture-page.mjs");
+        await import("./capture/capture-page.mjs");
       const entry = { ...plan[0], path: "/page" };
       const left = capture("map-base", "base", "1", [entry]);
       const right = capture("map-candidate", "candidate", "3", [entry]);
@@ -1900,7 +1953,7 @@
         "unchecked PNG was scored",
       );
       assert((await compare("matching-width", png, record.widthCheck)).passed);
-      const { checkPngWidth } = await import("./evidence.mjs");
+      const { checkPngWidth } = await import("./shared/evidence.mjs");
       assert.throws(() => checkPngWidth(narrow, 2, 3), widthMismatch);
       assert.throws(() => checkPngWidth(wide, 2), widthMismatch);
       const overflow = checkPngWidth(wide, 2, 3);
@@ -2227,11 +2280,11 @@
         assert.equal(refused.status, 1);
         assert.match(refused.stderr, /requires --allow-threshold/);
         const projectRoot = path.resolve(process.env.VRT_PROJECT ?? ".");
-        const sharpModule = createRequire(
-          path.join(projectRoot, "package.json"),
-        ).resolve("sharp", {
-          paths: [projectRoot, path.join(projectRoot, "node_modules/.pnpm")],
-        });
+        const sharpModule =
+          process.env.VRT_SHARP ||
+          createRequire(path.join(projectRoot, "package.json")).resolve("sharp", {
+            paths: [projectRoot, path.join(projectRoot, "node_modules/.pnpm")],
+          });
         execFileSync(process.execPath, [...args, "--allow-threshold"], {
           env: { ...process.env, VRT_SHARP: sharpModule },
         });
@@ -2368,7 +2421,7 @@
       mkdirSync(directory);
       for (const file of ["preview.ts", "main.ts"])
         writeFileSync(path.join(directory, file), "export default {}");
-      const { identifyStoryHarness } = await import("./tree-identity.mjs");
+      const { identifyStoryHarness } = await import("./plan/tree-identity.mjs");
       const initial = identifyStoryHarness(directory, folder);
       assert.deepEqual(Object.keys(initial).sort(), ["main.ts", "preview.ts"]);
       writeFileSync(

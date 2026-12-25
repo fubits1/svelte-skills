@@ -5,7 +5,7 @@
   const { syncBuiltinESMExports } = await import("node:module");
   const { default: path } = await import("node:path");
   const { default: test } = await import("node:test");
-  const { digest } = await import("./fixtures.mjs");
+  const { digest } = await import("../shared/evidence.mjs");
   const { identifyTree } = await import("./tree-identity.mjs");
 
   function baseWithChange(t, file, baseBytes = Buffer.from([0, 255, 10])) {
@@ -185,7 +185,7 @@
   const { syncBuiltinESMExports } = await import("node:module");
   const { default: path } = await import("node:path");
   const { default: test } = await import("node:test");
-  const { digest } = await import("./fixtures.mjs");
+  const { digest } = await import("../shared/evidence.mjs");
   const { identifyTree } = await import("./tree-identity.mjs");
 
   test("base worktree ruling pins served bytes and preserves commit provenance", (t) => {
@@ -279,8 +279,7 @@
       commit: revision,
       sha256: digest(git("show", revision + ":" + file)),
     };
-    if (current.sha256 === ruling.sha256)
-      assert.deepEqual(identify(current), [current]);
+    if (current.sha256 === ruling.sha256) assert.deepEqual(identify(current), [current]);
     else
       assert.throws(() => identify(current), /Base override SHA-256 mismatch/);
   });

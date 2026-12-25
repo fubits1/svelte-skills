@@ -103,7 +103,7 @@
   const { default: assert } = await import("node:assert/strict");
   const { test } = await import("node:test");
   const fixtures = await import("./fixtures.mjs");
-  const { errorLine } = await import("./redaction.mjs");
+  const { errorLine } = await import("../shared/redaction.mjs");
 
   const encode = (text) => Buffer.from(text).toString("base64");
   const label = "GET /api/profile?variant=1";
@@ -531,7 +531,7 @@
 {
   const { default: assert } = await import("node:assert/strict");
   const { default: test } = await import("node:test");
-  const captureNotes = await import("./capture-notes.mjs");
+  const captureNotes = await import("../score/capture-notes.mjs");
   const { digest, installFixtures } = await import("./fixtures.mjs");
 
   async function replayOnePoll(responses, repeatableGetPath = "/api/notifications") {

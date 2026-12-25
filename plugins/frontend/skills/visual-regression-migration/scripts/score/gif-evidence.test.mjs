@@ -126,7 +126,7 @@ function animatedGif(secondIndex, delay, loop) {
     const records = {};
     gifs.trackImageResponses(page, records, undefined);
     const { recordScreenshot, stableOverlayPaint } =
-      await import("./capture-page.mjs");
+      await import("../capture/capture-page.mjs");
     const target = {
       evaluate: () => ({
         window: { scrollX: 0, scrollY: 0 },
@@ -136,8 +136,8 @@ function animatedGif(secondIndex, delay, loop) {
     };
     let attempt = 0;
     page.screenshot = () => {
-      if (movesOnAttempt === "always" || attempt === movesOnAttempt)
-        bounds.x += 5;
+      if (movesOnAttempt === "always" || attempt === movesOnAttempt) bounds.x += 5;
+
       attempt++;
       return still;
     };
@@ -182,7 +182,7 @@ function animatedGif(secondIndex, delay, loop) {
   const { createHash } = await import("node:crypto");
   const { sharp, decodeRgba } = await import("./pixels.mjs");
   const gifs = await import("./gif-evidence.mjs");
-  const { symmetricCaptureProblem } = await import("./score.mjs");
+  const { symmetricCaptureProblem } = await import("../score.mjs");
 
   const bytes = animatedGif(1, 5, 0);
   const hash = (data) => createHash("sha256").update(data).digest("hex");
@@ -285,7 +285,7 @@ function animatedGif(secondIndex, delay, loop) {
       onScreenshot();
       return painted;
     };
-    const { recordScreenshot } = await import("./capture-page.mjs");
+    const { recordScreenshot } = await import("../capture/capture-page.mjs");
     const png = await recordScreenshot(page, target, {}, records, name);
     assert.equal(painted, current);
     return { png, record: side(records[name].gifPins) };
@@ -380,7 +380,7 @@ function animatedGif(secondIndex, delay, loop) {
   });
 
   test("Replay permits a placeholder before the retained GIF sample", async () => {
-    const { stableOverlayPaint } = await import("./capture-page.mjs");
+    const { stableOverlayPaint } = await import("../capture/capture-page.mjs");
     for (const name of ["viewport", "overlay"]) {
       const sequence = async (expected) => {
         let attempts = 0;
@@ -402,6 +402,7 @@ function animatedGif(secondIndex, delay, loop) {
         assert.equal(attempts, 4);
         const retained = { [name]: last.record.shotGeometry.main };
         if (expected) gifs.verifyGifSources(retained, expected);
+
         return gifs.gifSourceManifest(retained);
       };
       const recorded = await sequence();

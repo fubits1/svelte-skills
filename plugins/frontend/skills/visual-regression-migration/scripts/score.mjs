@@ -4,7 +4,7 @@ import {
 	protectCli,
 	redactText,
 	writeDiagnostic
-} from './redaction.mjs'
+} from './shared/redaction.mjs'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -15,20 +15,20 @@ import {
 	captureStem,
 	caseKey,
 	checkPngWidth,
+	digest,
 	readJson,
 	readVerifiedPng,
 	verifiedAccess,
 	verifiedCaptureInputs
-} from './evidence.mjs'
-import { identifyStoryHarness } from './tree-identity.mjs'
-import { entryMapStyle, ownerPairProblem } from './capture-page.mjs'
-import { acceptablePairNotes } from './capture-notes.mjs'
-import { applyReviewResults, reviewPassed } from './review-result.mjs'
-import { reviewCategories } from './acceptance.mjs'
-import { acceptedPairs, componentCoverage } from './coverage.mjs'
-import { digest } from './fixtures.mjs'
-import { harnessName } from './harness.mjs'
-import { compareImages, decodeRgba, isBlankPng } from './pixels.mjs'
+} from './shared/evidence.mjs'
+import { identifyStoryHarness } from './plan/tree-identity.mjs'
+import { entryMapStyle, ownerPairProblem } from './capture/capture-page.mjs'
+import { acceptablePairNotes } from './score/capture-notes.mjs'
+import { applyReviewResults, reviewPassed } from './review/review-result.mjs'
+import { reviewCategories } from './review/acceptance.mjs'
+import { acceptedPairs, componentCoverage } from './review/coverage.mjs'
+import { harnessName } from './score/harness.mjs'
+import { compareImages, decodeRgba, isBlankPng } from './score/pixels.mjs'
 
 const decimal = /^\d+(\.\d+)?$/
 const objectId = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/
@@ -37,6 +37,17 @@ const sha256 = /^[a-f0-9]{64}$/
 protectCli(import.meta.main)
 
 export { readJson }
+
+const pinnedMismatch = 'Pinned GIF capture pixels differ'
+const originalMismatch = 'Original capture pixels differ'
+
+export function isPixelFailure({ passed, differing, reason }) {
+	return (
+		!passed &&
+		differing > 0 &&
+		(!reason || reason === pinnedMismatch || reason === originalMismatch)
+	)
+}
 
 export async function pinnedPixelProblem(base, candidate, name = 'main') {
 	const images = await Promise.all([base, candidate].map((side) => decodeRgba(side.bytes)))
@@ -64,8 +75,7 @@ export async function pinnedPixelProblem(base, candidate, name = 'main') {
 			)
 			for (let row = Math.max(0, Math.floor(y)); row < bottom; row++) {
 				for (let col = Math.max(0, Math.floor(x)); col < right; col++) {
-					if (pixel(images[0], col, row) !== pixel(images[1], col, row))
-						return 'Pinned GIF capture pixels differ'
+					if (pixel(images[0], col, row) !== pixel(images[1], col, row)) return pinnedMismatch
 				}
 			}
 		}
@@ -76,8 +86,10 @@ export async function pinnedPixelProblem(base, candidate, name = 'main') {
 // tree, so a story added or renamed on one side repaints the sidebar without touching the target.
 export function managerSidebar(entry, base, candidate) {
 	if (!entry.storyPanel) return []
+
 	const edges = [base, candidate].map((record) => record.shotGeometry?.main?.targetDocumentRect?.x)
 	if (!edges.every((edge) => Number.isFinite(edge) && edge > 0) || edges[0] !== edges[1]) return []
+
 	return [
 		{
 			x: 0,
@@ -105,14 +117,16 @@ function storyTargetPositionProblem(sides) {
 				!offsets.every((offset) => Number.isFinite(offset[axis])) ||
 				Math.abs(offsets[0][axis] - offsets[1][axis]) > tolerance
 		)
-	)
+	) {
 		return 'Missing or different target position inside the story crop'
+	}
 }
 
 // A different box size is a layout difference that the pixel comparison reports. It matters here only
 // when a pair would otherwise pass, for example inside an allowed threshold.
 export function storyTargetSizeProblem(base, candidate, entry) {
 	if (entry?.kind !== 'story') return
+
 	const rects = [base, candidate].map((side) => side.shotGeometry?.main?.targetDocumentRect)
 	if (
 		['width', 'height'].some(
@@ -120,8 +134,9 @@ export function storyTargetSizeProblem(base, candidate, entry) {
 				!rects.every((rect) => Number.isFinite(rect?.[axis])) ||
 				Math.abs(rects[0][axis] - rects[1][axis]) > tolerance
 		)
-	)
+	) {
 		return 'Missing or different target box size'
+	}
 }
 
 export function symmetricCaptureProblem(base, candidate, entry) {
@@ -138,19 +153,22 @@ export function symmetricCaptureProblem(base, candidate, entry) {
 						pin.frameIndex !== 0 ||
 						pin.reason !== 'visible animated GIF'
 				))
-		)
+		) {
 			return 'Invalid animated GIF pin evidence'
+		}
 	}
 	const journals = sides.map((side) => side.ownerEvidence?.rewrites)
-	if (!journals.every(Array.isArray) || !isDeepStrictEqual(...journals))
+	if (!journals.every(Array.isArray) || !isDeepStrictEqual(...journals)) {
 		return 'Missing or different capture rewrites'
+	}
 	if (
 		!isDeepStrictEqual(
 			base.shotGeometry?.main?.stickyUnderlays,
 			candidate.shotGeometry?.main?.stickyUnderlays
 		)
-	)
+	) {
 		return 'Different native sticky underlays'
+	}
 	if (entry?.kind === 'story') {
 		const problem = storyTargetPositionProblem(sides)
 		if (problem) return problem
@@ -162,8 +180,9 @@ export function symmetricCaptureProblem(base, candidate, entry) {
 					!origins.every((origin) => Number.isFinite(origin?.[axis])) ||
 					Math.abs(origins[0][axis] - origins[1][axis]) > tolerance
 			)
-		)
+		) {
 			return 'Missing or different crop origin'
+		}
 	}
 	const viewports = sides.map((side) => side.shotGeometry?.viewport)
 	if (
@@ -177,10 +196,12 @@ export function symmetricCaptureProblem(base, candidate, entry) {
 		viewports[0].innerHeight !== viewports[1].innerHeight ||
 		viewports[0].innerWidth !== viewports[1].innerWidth ||
 		!isDeepStrictEqual(viewports[0].window, viewports[1].window)
-	)
+	) {
 		return 'Different or missing scheduled viewport geometry'
-	if (base.shotGeometry.main.innerHeight !== candidate.shotGeometry.main.innerHeight)
+	}
+	if (base.shotGeometry.main.innerHeight !== candidate.shotGeometry.main.innerHeight) {
 		return 'Different rewritten viewport height'
+	}
 }
 
 export function readThreshold(value = 100, allowThreshold = false) {
@@ -259,12 +280,14 @@ export function readCapture(
 		assert.deepEqual(run.storyHarness, pinned, 'Run Storybook harness differs from pin')
 		assert.deepEqual(record.storyHarness, pinned, 'Case Storybook harness differs from pin')
 	}
-	if (entry.path)
+	if (entry.path) {
 		assert.equal(record.mapExclusion, digest(entryMapStyle(entry)), 'Missing map exclusion')
+	}
 	const path = realpathSync(join(directory, stem + '.png'))
 	const bytes = readVerifiedPng(path, record.pngHash)
 	assert(record.widthCheck, 'Missing PNG width check')
 	if (entry.clip) assert(record.widthCheck.clip, 'Missing clip geometry')
+
 	const contentWidth = entry.clip ? undefined : record.widthCheck.contentWidth
 	assert.deepEqual(
 		record.widthCheck,
@@ -293,8 +316,9 @@ function addWitnesses(targets, witnesses, oneSided, key, baseScopes, candidateSc
 			(candidate ||
 				target.candidateExists === false ||
 				(base && target.candidateHasStyle === false))
-		)
+		) {
 			witnesses[target.file].push(key)
+		}
 	}
 }
 
@@ -336,8 +360,9 @@ export async function score(
 			assert(file, 'Pin the expected ' + side + ' identity JSON')
 			const identity = readJson(file)
 			const hash = digest(JSON.stringify(identity))
-			if (side === 'base' && identity.baseOverrides?.length)
+			if (side === 'base' && identity.baseOverrides?.length) {
 				baseOverrides[hash] = identity.baseOverrides
+			}
 			return [side, hash]
 		})
 	)
@@ -353,6 +378,7 @@ export async function score(
 	const candidateIndex = indexCaptures(candidates)
 	const supplements = scoringSupplements ? [] : plan.filter((entry) => entry.supplementOf)
 	if (!scoringSupplements) plan = plan.filter((entry) => !entry.supplementOf)
+
 	const destination = resolve(output)
 	mkdirSync(destination)
 	mkdirSync(join(destination, 'diff'))
@@ -382,6 +408,7 @@ export async function score(
 				const base = readCapture(baseIndex, entry, phase, baseRecord)
 				assert.equal(base.record.treeHash, expectedBase, 'base identity differs from scoring pin')
 				if (base.baseOverrides?.length) baseOverrides[expectedBase] = base.baseOverrides
+
 				const candidate = readCapture(candidateIndex, entry, phase, candidateRecord)
 				assert.equal(
 					candidate.record.treeHash,
@@ -432,11 +459,12 @@ export async function score(
 						)
 					}
 				}
-				if (entry.requireServedBuild && !control)
+				if (entry.requireServedBuild && !control) {
 					assert(
 						candidate.record.ownerEvidence?.servedBuild?.served?.length,
 						'Missing served build evidence'
 					)
+				}
 				const result = await compareImages(
 					base.path,
 					candidate.path,
@@ -455,6 +483,7 @@ export async function score(
 						(side) => side?.[name + 'Hash']
 					)
 					if (!hashes.some(Boolean) && name !== 'viewport') continue
+
 					assert(
 						hashes.every((hash) => sha256.test(hash)),
 						'Missing paired ' + name + ' evidence'
@@ -482,11 +511,12 @@ export async function score(
 						companionPinProblem ??= await pinnedPixelProblem(...sides, name)
 					}
 				}
+				const masks = entry.kind === 'story' ? entry.masks : undefined
 				const clean = acceptablePairNotes(
 					base.record.notes,
 					candidate.record.notes,
 					result.differing,
-					entry.kind === 'story' ? entry.masks : [],
+					masks,
 					result.blank,
 					{ records, companions }
 				)
@@ -517,7 +547,7 @@ export async function score(
 					)
 				const pixelProblem =
 					result.differing && mainPins
-						? 'Original capture pixels differ'
+						? originalMismatch
 						: Object.values(companions).some((image) => image.differing > 0)
 							? 'Companion capture pixels differ'
 							: undefined
@@ -560,6 +590,7 @@ export async function score(
 					companions,
 					ownerEvidence,
 					notes,
+					...(masks?.length && { masks }),
 					svelteKitPayload,
 					phase,
 					final: final?.evidence,
@@ -577,6 +608,7 @@ export async function score(
 				})
 				const pair = pairs.at(-1)
 				if (!reviewPassed(pair, reviewCategories([pair], decisions)[key], allowThreshold)) break
+
 				addWitnesses(
 					targets,
 					witnesses,
@@ -596,11 +628,13 @@ export async function score(
 			]) {
 				const directory = index.get(key)
 				if (!directory) continue
+
 				for (const suffix of final
 					? ['', '.initial', '.viewport', '.overlay', '.initial.viewport', '.initial.overlay']
 					: ['', '.viewport', '.overlay']) {
 					const path = join(directory, key + suffix + '.png')
 					if (!existsSync(path)) continue
+
 					const bytes = readFileSync(path)
 					attachments.push({
 						name: side + suffix,
@@ -706,6 +740,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
 		report.passed < report.pairs.length ||
 		report.supplements?.some((pair) => !pair.passed) ||
 		report.uncovered.length
-	)
+	) {
 		process.exitCode = 1
+	}
 }

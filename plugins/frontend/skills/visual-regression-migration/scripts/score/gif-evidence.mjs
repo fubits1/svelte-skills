@@ -3,13 +3,14 @@ import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
 export async function firstGifFrame(bytes) {
-  if (!["GIF87a", "GIF89a"].includes(bytes.toString("latin1", 0, 6)))
-    return null;
+  if (!["GIF87a", "GIF89a"].includes(bytes.toString("latin1", 0, 6))) return null;
+
   const { sharp } = await import("./pixels.mjs");
   const image = sharp(bytes, { page: 0, pages: 1, failOn: "warning" });
   const { pages, format } = await image.metadata();
   assert.equal(format, "gif", "Invalid GIF source");
   if (!(pages > 1)) return null;
+
   const { data: png, info } = await image
     .png()
     .toBuffer({ resolveWithObject: true });
@@ -26,13 +27,14 @@ const sessions = new WeakMap();
 export function gifSourceManifest(geometry) {
   const result = {};
   for (const [name, shot] of Object.entries(geometry)) {
-    if (shot.gifPins?.length)
-      result[name] = shot.gifPins.map((pin) => pin.sourceSha256);
+    if (shot.gifPins?.length) result[name] = shot.gifPins.map((pin) => pin.sourceSha256);
+
     for (const [index, underlay] of (shot.stickyUnderlays ?? []).entries())
-      if (underlay.gifPins?.length)
+      if (underlay.gifPins?.length) {
         result["underlay-" + index] = underlay.gifPins.map(
           (pin) => pin.sourceSha256,
         );
+      }
   }
   return result;
 }
@@ -50,10 +52,12 @@ export function trackImageResponses(page, records, expected) {
   page.on("response", (response) => {
     const request = response.request();
     if (request.resourceType() !== "image" || !response.ok()) return;
+
     // currentSrc keeps the original URL after an HTTP redirect.
     for (let hop = request; hop; hop = hop.redirectedFrom()) {
       const key = hop.url().split("#")[0];
       if (!sources.has(key)) sources.set(key, new Set());
+
       sources.get(key).add(response);
     }
   });
@@ -64,8 +68,10 @@ async function sourcePin(session, handle, source) {
   if (/^(blob|data):/.test(source)) {
     const bytes = await handle.evaluate(async (image, url) => {
       if (image.currentSrc !== url) throw Error("Image source changed");
+
       const response = await fetch(url);
       if (!response.ok) throw Error("Image bytes unavailable");
+
       return Array.from(new Uint8Array(await response.arrayBuffer()));
     }, source);
     return firstGifFrame(Buffer.from(bytes));
@@ -74,15 +80,17 @@ async function sourcePin(session, handle, source) {
   assert(responses?.size, "Missing original image response");
   let chosen;
   for (const response of responses) {
-    if (!session.cache.has(response))
+    if (!session.cache.has(response)) {
       session.cache.set(response, response.body().then(firstGifFrame));
+    }
     const pin = await session.cache.get(response);
-    if (chosen !== undefined)
+    if (chosen !== undefined) {
       assert.equal(
         pin?.sourceSha256,
         chosen?.sourceSha256,
         "Ambiguous original GIF response",
       );
+    }
     chosen = pin;
   }
   return chosen;
@@ -94,8 +102,9 @@ async function installStill(img, { png, width, height, source }) {
     getComputedStyle(img).content !== "normal" ||
     width !== img.naturalWidth ||
     height !== img.naturalHeight
-  )
+  ) {
     throw Error("Ambiguous animated GIF paint");
+  }
   const still = new Image();
   still.src = png;
   await still.decode();
@@ -124,8 +133,7 @@ function inventoryChange(after, before, name, sampled) {
       ...Object.keys(after[i] ?? {}),
       ...Object.keys(before[i] ?? {}),
     ]))
-      if (!isDeepStrictEqual(after[i]?.[field], before[i]?.[field]))
-        fields.add(field);
+      if (!isDeepStrictEqual(after[i]?.[field], before[i]?.[field])) fields.add(field);
   const error = new Error(
     "Painted GIF inventory changed during capture (" +
       name +
@@ -146,6 +154,7 @@ export async function withGifPins(
 ) {
   const session = sessions.get(records);
   if (!session) return take();
+
   const region =
     typeof captureRegion === "function" ? captureRegion() : captureRegion;
   // The recording manifest describes the retained viewport and overlay, after paint settles.
@@ -166,8 +175,9 @@ export async function withGifPins(
               box.y >= region.y + region.height ||
               box.x + box.width <= region.x ||
               box.y + box.height <= region.y))
-        )
+        ) {
           continue;
+        }
         const source = await handle.evaluate(
           (img) =>
             img.naturalWidth &&
@@ -178,8 +188,10 @@ export async function withGifPins(
             img.currentSrc,
         );
         if (!source) continue;
+
         const pin = await sourcePin(session, handle, source);
         if (!pin) continue;
+
         const index = observed.length;
         observed.push({
           frame,
@@ -191,15 +203,17 @@ export async function withGifPins(
           sourceSha256: pin.sourceSha256,
           reason: "visible animated GIF",
         });
-        if (!sampled && session.expected === null)
+        if (!sampled && session.expected === null) {
           throw Error("Missing recorded GIF inventory");
+        }
         if (
           !sampled &&
           session.expected !== undefined &&
           session.expected[name]?.[index] !== pin.sourceSha256
-        )
+        ) {
           throw Error("Animated GIF source differs from recording");
-        if (install)
+        }
+        if (install) {
           pins.push(
             await handle.evaluateHandle(installStill, {
               width: pin.width,
@@ -208,6 +222,7 @@ export async function withGifPins(
               png: "data:image/png;base64," + pin.png.toString("base64"),
             }),
           );
+        }
         assert(
           // A GIF that appeared after the pins were installed has no pin; the inventory comparison reports it.
           (!install && !pins[index]) ||
@@ -220,16 +235,18 @@ export async function withGifPins(
   };
   try {
     evidence.gifPins = await inventory(true);
-    if (!sampled && session.expected !== undefined)
+    if (!sampled && session.expected !== undefined) {
       assert.equal(
         evidence.gifPins.length,
         session.expected?.[name]?.length ?? 0,
         "Animated GIF pin count differs from recording",
       );
+    }
     const png = await take();
     const after = await inventory(false);
-    if (!isDeepStrictEqual(after, evidence.gifPins))
+    if (!isDeepStrictEqual(after, evidence.gifPins)) {
       throw inventoryChange(after, evidence.gifPins, name, sampled);
+    }
     return png;
   } finally {
     try {
@@ -245,20 +262,21 @@ export async function withGifPins(
 
 export async function decodedGif(bytes) {
   const { sharp } = await import("./pixels.mjs");
-  const { digest } = await import("./fixtures.mjs");
+  const { digest } = await import("../shared/evidence.mjs");
   const image = sharp(bytes, { animated: true });
   const { format, width, pages, pageHeight, delay, loop } =
     await image.metadata();
-  if (format !== "gif" || !pages || !pageHeight || delay?.length !== pages)
+  if (format !== "gif" || !pages || !pageHeight || delay?.length !== pages) {
     throw Error("Incomplete animated GIF");
+  }
   const pixels = await image
     .toColourspace("srgb")
     .ensureAlpha()
     .raw()
     .toBuffer();
   const size = width * pageHeight * 4;
-  if (pixels.length !== size * pages)
-    throw Error("Incomplete decoded GIF frames");
+  if (pixels.length !== size * pages) throw Error("Incomplete decoded GIF frames");
+
   return {
     width,
     height: pageHeight,

@@ -2,7 +2,7 @@
   const { default: assert } = await import("node:assert/strict");
   const { test } = await import("node:test");
   const { measureStory } = await import("./capture-page.mjs");
-  const { isContentCropped } = await import("./pixels.mjs");
+  const { isContentCropped } = await import("../score/pixels.mjs");
 
   function measure(box, pageSize, id) {
     const witness = {
@@ -149,8 +149,8 @@
     const element = { ownerDocument: document };
     const target = {
       evaluate(fn, arg) {
-        if (fn.name === "shotGeometry")
-          return { window: { scrollX: 0, scrollY: 0 } };
+        if (fn.name === "shotGeometry") return { window: { scrollX: 0, scrollY: 0 } };
+
         return runInNewContext("(" + fn + ")(element, arg)", {
           element,
           arg,
@@ -651,6 +651,7 @@
       __vrtRewrites: {
         set(node, property, value) {
           if (!changes.has(node)) changes.set(node, {});
+
           changes.get(node)[property] = value;
         },
       },
@@ -684,7 +685,7 @@
   const { default: assert } = await import("node:assert/strict");
   const { default: test } = await import("node:test");
   const { measureStory } = await import("./capture-page.mjs");
-  const { isBlankPng, sharp } = await import("./pixels.mjs");
+  const { isBlankPng, sharp } = await import("../score/pixels.mjs");
 
   function storyRoot(id) {
     const ownerDocument = {
@@ -770,7 +771,7 @@
   const { default: test } = await import("node:test");
   const { runInNewContext } = await import("node:vm");
   const { installRewriteJournal } = await import("./capture-page.mjs");
-  const { sharp } = await import("./pixels.mjs");
+  const { sharp } = await import("../score/pixels.mjs");
   const { capturePage, expandDocument, ownerPairProblem } =
     await import("./capture-page.mjs");
 
@@ -921,6 +922,7 @@
       evaluate(fn, region) {
         if (fn.name === "storyText") return "Content";
         if (region) return { left: 0, top: 0, width, height: region.height };
+
         return { left: 0, top: 0, right: 0, bottom: 0 };
       },
     };
@@ -977,11 +979,12 @@
         return { jsonValue: () => "success" };
       },
       evaluateHandle(fn) {
-        if (fn.name === "layoutHeights")
+        if (fn.name === "layoutHeights") {
           return {
             items: runInNewContext("(" + fn + ")()", layout),
             dispose() {},
           };
+        }
         return handle;
       },
       evaluate(fn, arg) {
@@ -1022,22 +1025,25 @@
           });
           bodyClipped = false;
         }
-        if (fn.name === "measureStory" && bodyClipped && !arg.containers)
+        if (fn.name === "measureStory" && bodyClipped && !arg.containers) {
           throw new Error(
             "Full content is clipped inside a scroll container: body#app",
           );
-        if (fn.name === "retainLayoutHeights")
+        }
+        if (fn.name === "retainLayoutHeights") {
           runInNewContext("(" + fn + ")(options)", {
             ...layout,
             options: { ...arg, items: arg.items.items },
           });
+        }
         if (
           fn.name === "assertNoInteriorOverlap" &&
           compact?.sticky &&
           !arg.nativeSticky
-        )
+        ) {
           throw new Error("Interior overlap: sticky div over div");
-        if (fn.name === "resetCaptureScroll")
+        }
+        if (fn.name === "resetCaptureScroll") {
           return runInNewContext("(" + fn + ")()", {
             window: {
               scrollTo({ top }) {
@@ -1046,17 +1052,18 @@
             },
             requestAnimationFrame: (callback) => callback(),
           });
-        if (fn.name === "extendCaptureBounds" && compact?.reflowBottom)
-          captureBottom = arg[3];
-        if (fn.name === "extendCaptureBounds" && compact?.paintedRight)
+        }
+        if (fn.name === "extendCaptureBounds" && compact?.reflowBottom) captureBottom = arg[3];
+        if (fn.name === "extendCaptureBounds" && compact?.paintedRight) {
           imageWidth = Math.ceil(arg[2]);
+        }
         if (fn.name === "measureStory") return geometry();
-        if (fn.name === "loaderObservation" || fn.name === "collectScopes")
-          return [];
+        if (fn.name === "loaderObservation" || fn.name === "collectScopes") return [];
         if (fn.name === "storyReady") return true;
-        if (fn.name === "assertNoInteriorOverlap" && ++guardCalls === blockedAt)
+        if (fn.name === "assertNoInteriorOverlap" && ++guardCalls === blockedAt) {
           throw new Error("Interior overlay");
-        if (fn.name === "assertNoInteriorOverlap" && compact?.underlay)
+        }
+        if (fn.name === "assertNoInteriorOverlap" && compact?.underlay) {
           return (
             compact.witnesses ?? [
               {
@@ -1065,12 +1072,14 @@
               },
             ]
           );
+        }
         if (fn.toString().includes("=> innerWidth")) return width;
       },
       async screenshot(options) {
         if (!options.clip) {
           viewportMasks.push(options.mask);
           if (compact?.enteringNotice) assert(fixedAnimationSettled);
+
           const footerY = compact?.fixed
             ? viewport.height - 1
             : (compact?.height ?? 1420) - 1;
@@ -1080,8 +1089,8 @@
           const stickyY = compact?.sticky ? 40 : 32;
           native.push({ height: viewport.height, scrollY, footerY });
           const pixels = Buffer.alloc(width * viewport.height * 3);
-          if (compact?.changingPaint && native.length < 3)
-            pixels[0] = native.length;
+          if (compact?.changingPaint && native.length < 3) pixels[0] = native.length;
+
           for (const y of [
             stickyY,
             footerY,
@@ -1089,8 +1098,9 @@
             bodyWrap && 100,
             headerShadow && 50,
           ]) {
-            if (Number.isInteger(y) && y >= 0 && y < viewport.height)
+            if (Number.isInteger(y) && y >= 0 && y < viewport.height) {
               pixels[3 * width * y] = 255;
+            }
           }
           return sharp(pixels, {
             raw: { width, height: viewport.height, channels: 3 },
@@ -1122,6 +1132,7 @@
           fullPage: Boolean(options.fullPage),
         });
         if (compact) shots.at(-1).scrollY = scrollY;
+
         const png = Buffer.alloc(24);
         if (compact?.imageWidth || compact?.paintedRight) {
           assert.equal(viewport.width, width);
@@ -1576,6 +1587,7 @@
         }
         if (fn.name === "collectScopes") return [];
         if (fn.name === "loaderObservation") return evaluate(fn, arg);
+
         return 120;
       },
       screenshot(options) {
@@ -1650,8 +1662,9 @@
         if (
           selector === ".loading-overlay" ||
           selector === 'img[alt="Loading"]'
-        )
+        ) {
           return [painted];
+        }
         return [];
       },
     });
@@ -1848,7 +1861,7 @@
 {
   const { default: assert } = await import("node:assert/strict");
   const { default: test } = await import("node:test");
-  const { errorLine } = await import("./redaction.mjs");
+  const { errorLine } = await import("../shared/redaction.mjs");
 
   const geometry = (left, owner) => ({
     cropped: true,
@@ -1961,7 +1974,7 @@
   const { default: path } = await import("node:path");
   const { default: test } = await import("node:test");
   const capture = await import("./capture-page.mjs");
-  const { sharp } = await import("./pixels.mjs");
+  const { sharp } = await import("../score/pixels.mjs");
 
   const lottie = 'svg:has([id^="__lottie_element"])';
 

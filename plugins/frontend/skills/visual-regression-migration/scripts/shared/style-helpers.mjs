@@ -1,3 +1,9 @@
+import { createRequire } from 'node:module'
+
+export function resolveScssParser() {
+	return process.env.VRT_SCSS_PARSER || createRequire(import.meta.resolve('stylelint')).resolve('postcss-scss')
+}
+
 const insetLonghands = ['top', 'right', 'bottom', 'left']
 
 function parse(css) {
@@ -5,6 +11,7 @@ function parse(css) {
 	for (const part of (css ?? '').split(';')) {
 		const [name, ...rest] = part.split(':')
 		if (!rest.length) continue
+
 		const important = /!\s*important\s*$/.test(rest.join(':'))
 		declaration.set(name.trim(), [
 			rest
@@ -32,6 +39,13 @@ export function inlineStyleElement(css = null, extra = {}) {
 	let declaration = parse(css)
 	let dirty = false
 	const style = {
+		get cssText() {
+			return serialize(declaration)
+		},
+		set cssText(value) {
+			declaration = parse(value)
+			dirty = true
+		},
 		get length() {
 			return declaration.size
 		},
@@ -66,12 +80,14 @@ export function inlineStyleElement(css = null, extra = {}) {
 		},
 		setAttribute(attribute, value) {
 			if (attribute !== 'style' || value === raw) return
+
 			raw = value
 			declaration = parse(value)
 			dirty = false
 		},
 		removeAttribute(attribute) {
 			if (attribute !== 'style') return
+
 			raw = null
 			declaration = new Map()
 			dirty = false

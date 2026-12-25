@@ -1,13 +1,13 @@
-import { protectCli, writeDiagnostic } from "./redaction.mjs";
+import { protectCli, writeDiagnostic } from "./shared/redaction.mjs";
 import assert from "node:assert/strict";
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { caseKey } from "./evidence.mjs";
-import { digest } from "./fixtures.mjs";
-import { decodeRgba, sharp } from "./pixels.mjs";
+import { caseKey, digest } from "./shared/evidence.mjs";
+import { decodeRgba, sharp } from "./score/pixels.mjs";
 import {
   indexCaptures,
+  isPixelFailure,
   readCapture,
   readJson,
   readThreshold,
@@ -38,8 +38,9 @@ const targets = readJson(targetsPath).map((target) => ({
 const first = readCapture(indexCaptures([noiseA]), plan[0]);
 const second = readCapture(indexCaptures([noiseB]), plan[0]);
 const origin = first.record.origin && new URL(first.record.origin).origin;
-if (origin && second.record.origin && origin !== second.record.origin)
+if (origin && second.record.origin && origin !== second.record.origin) {
   throw new Error("Recapture the control at " + origin);
+}
 assert.equal(
   first.record.treeHash,
   second.record.treeHash,
@@ -122,7 +123,7 @@ const red = await score(
   allowThreshold,
 );
 assert(
-  red.pairs[0].differing > 0 && !red.pairs[0].passed && !red.pairs[0].reason,
+  isPixelFailure(red.pairs[0]),
   "altered candidate must fail on pixels",
 );
 process.stdout.write(

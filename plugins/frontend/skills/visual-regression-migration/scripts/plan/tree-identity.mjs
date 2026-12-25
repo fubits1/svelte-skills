@@ -10,7 +10,7 @@ import {
   realpathSync,
 } from "node:fs";
 import path from "node:path";
-import { digest } from "./fixtures.mjs";
+import { digest } from "../shared/evidence.mjs";
 
 const generated = [
   "node_modules",
@@ -160,6 +160,7 @@ export function identifyTree(tree, expectedCommit, workspace) {
     const allowed = new Map();
     for (const entry of overrides) {
       if (entry.source !== "candidate-worktree") continue;
+
       assert(
         entry.commit === undefined && !allowed.has(entry.path),
         "Ambiguous candidate override: " + entry.path,
@@ -196,14 +197,7 @@ export function identifyTree(tree, expectedCommit, workspace) {
         additions.add(file);
       }
     }
-    for (const file of names([
-      "ls-files",
-      "--others",
-      "--exclude-standard",
-      "-z",
-      "--",
-      ...inputs,
-    ])) {
+    for (const file of names(["ls-files", "--others", "-z", ...paths])) {
       assert(
         allowed.has(file) &&
           allowed.get(file).modified !== true &&
@@ -214,6 +208,7 @@ export function identifyTree(tree, expectedCommit, workspace) {
     }
     for (const [file, entry] of allowed) {
       if (entry.deleted !== true) continue;
+
       assert(
         additions.has(file) && !existsSync(path.join(tree, file)),
         "Expected a deleted candidate input: " + file,
@@ -222,6 +217,7 @@ export function identifyTree(tree, expectedCommit, workspace) {
     candidateAdditions = [...additions].sort().map((file) => {
       const entry = allowed.get(file);
       if (entry.deleted === true) return entry;
+
       const filename = path.join(tree, file);
       assert(
         realpathSync(filename) === filename && lstatSync(filename).isFile(),
@@ -238,14 +234,9 @@ export function identifyTree(tree, expectedCommit, workspace) {
       assert(
         git(["ls-files", "--", input]).length ||
           additions.has(input) ||
-          names([
-            "ls-files",
-            "--others",
-            "--exclude-standard",
-            "-z",
-            "--",
-            input,
-          ]).some((file) => additions.has(file)),
+          names(["ls-files", "--others", "-z", "--", input, ...excluded]).some(
+            (file) => additions.has(file),
+          ),
         "Candidate has no tracked input: " + input,
       );
     }
@@ -271,6 +262,7 @@ export function identifyTree(tree, expectedCommit, workspace) {
       ...paths,
     ]);
     if (!copy) changed.push(...names(["ls-files", "--others", "-z", ...paths]));
+
     const allowed = new Set();
     if (process.env.VRT_BASE_OVERRIDES) {
       baseOverrides = JSON.parse(
@@ -286,14 +278,14 @@ export function identifyTree(tree, expectedCommit, workspace) {
           .map((entry) => entry.path),
       );
       baseOverrides = baseOverrides.filter((entry) => {
-        if (entry.source === "candidate-worktree" && entry.deleted === true)
-          return false;
+        if (entry.source === "candidate-worktree" && entry.deleted === true) return false;
         if (
           entry.source !== "candidate-worktree" ||
           entry.modified !== true ||
           entry.commit !== undefined
-        )
+        ) {
           return true;
+        }
         return (
           !baseSources.has(entry.path) &&
           changed.includes(entry.path) &&
@@ -377,7 +369,7 @@ export function identifyTree(tree, expectedCommit, workspace) {
   const index = digest(git(["ls-files", "--stage", "-z", ...paths]));
   const untracked = copy
     ? []
-    : git(["ls-files", "--others", "--exclude-standard", "-z", ...paths])
+    : git(["ls-files", "--others", "-z", ...paths])
         .toString()
         .split("\0")
         .filter(Boolean)

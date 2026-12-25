@@ -2,7 +2,7 @@
   const { default: assert } = await import("node:assert/strict");
   const { default: test } = await import("node:test");
   const driver = await import("./capture-page.mjs");
-  const { captureStoryPhases } = await import("./evidence.mjs");
+  const { captureStoryPhases } = await import("../shared/evidence.mjs");
 
   const phase = {
     name: "state before close",
@@ -110,6 +110,7 @@
     const document = {
       querySelectorAll(selector) {
         if (selector.includes("Loading")) return loading ? [logo] : [];
+
         return loading ? [overlay] : [];
       },
     };
@@ -245,8 +246,8 @@
           evaluate: (fn, arg) =>
             fn.name === "measureStory" ? {} : evaluate(fn, arg),
           waitForFunction(fn, arg) {
-            if (fn.name !== "loaderObservation")
-              return { jsonValue: () => "success" };
+            if (fn.name !== "loaderObservation") return { jsonValue: () => "success" };
+
             assert.deepEqual(arg.region, { x: 0, y: 0, ...viewport });
             assert.equal(evaluate(fn, arg), false);
             visible = false;
@@ -256,8 +257,9 @@
             assert.equal(selector, "html");
             return {
               evaluate(fn) {
-                if (fn.name === "settleFloatingPlacement")
+                if (fn.name === "settleFloatingPlacement") {
                   return fn({ ownerDocument: document });
+                }
                 assert.equal(fn.name, "shotGeometry");
                 assert.equal(visible, false);
                 return {};
@@ -679,19 +681,20 @@
       setViewportSize({ height }) {
         view.innerHeight = globalThis.innerHeight = height;
       },
-      evaluate: (cb, arg) => {
-        if (cb === driver.extendCaptureBounds) {
+      evaluate: (callback, arg) => {
+        if (callback === driver.extendCaptureBounds) {
           offset += Math.max(0, -Math.floor(arg[0]));
           return;
         }
-        return cb(arg);
+        return callback(arg);
       },
-      evaluateHandle(cb, arg) {
-        if (cb === driver.storyPositionedLayout) return { dispose() {} };
-        if (cb === driver.layoutHeights)
-          return Object.assign([], { dispose() {} });
-        const value = cb(arg);
+      evaluateHandle(callback, arg) {
+        if (callback === driver.storyPositionedLayout) return { dispose() {} };
+        if (callback === driver.layoutHeights) return Object.assign([], { dispose() {} });
+
+        const value = callback(arg);
         if (value instanceof Set) return { dispose() {} };
+
         assert.equal(value, panel);
         return { asElement: () => panel };
       },
@@ -719,7 +722,7 @@
     };
     panel.scrollIntoViewIfNeeded = () => {};
     panel.boundingBox = () => ({ x: -2, y: 3, width: 42, height: 67 });
-    panel.evaluate = (cb, arg) => cb(panel, arg);
+    panel.evaluate = (callback, arg) => callback(panel, arg);
     const result = await driver.capturePage(
       page,
       {
@@ -750,7 +753,7 @@
   const { runInNewContext } = await import("node:vm");
   const capture = await import("./capture-page.mjs");
   const { assertNoInteriorOverlap } = await import("./fixed-overlap.mjs");
-  const { sharp } = await import("./pixels.mjs");
+  const { sharp } = await import("../score/pixels.mjs");
 
   test("scheduled story viewport retains three equal paints after a changing frame", async () => {
     const frames = await Promise.all(
@@ -1201,7 +1204,7 @@
   const { test } = await import("node:test");
   const { runInNewContext } = await import("node:vm");
   const capture = await import("./capture-page.mjs");
-  const { sharp } = await import("./pixels.mjs");
+  const { sharp } = await import("../score/pixels.mjs");
 
   function layout() {
     const changes = new Map();
@@ -1217,6 +1220,7 @@
       __vrtRewrites: {
         set(node, property, value) {
           if (!changes.has(node)) changes.set(node, {});
+
           changes.get(node)[property] = value;
         },
       },

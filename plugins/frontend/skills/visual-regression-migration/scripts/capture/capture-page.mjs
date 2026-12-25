@@ -1,4 +1,4 @@
-import { errorLine } from "./redaction.mjs";
+import { errorLine } from "../shared/redaction.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -29,7 +29,7 @@ async function withDeadline(pending, operation, timeout) {
 const googleMapExclusionStyle = `
 .gm-style, .gm-style * { visibility: hidden !important; }`;
 
-import { withGifPins } from "./gif-evidence.mjs";
+import { withGifPins } from "../score/gif-evidence.mjs";
 
 export const mapExclusionStyle = `
 .maplibregl-canvas-container canvas, .maplibregl-canvas, .maplibregl-map .maplibregl-marker,${googleMapExclusionStyle}`;
@@ -54,8 +54,9 @@ export async function installMapExclusion(context, entry) {
     style.textContent = css;
     document.__vrtApplyMapExclusion = () => {
       const install = () => {
-        if (document.documentElement && !style.isConnected)
+        if (document.documentElement && !style.isConnected) {
           document.documentElement.append(style);
+        }
       };
       new MutationObserver(install).observe(document, {
         subtree: true,
@@ -73,6 +74,7 @@ export async function performStep(page, step) {
     openModal: () => target.click(),
     hover: async () => {
       if (!step.opened) return target.hover();
+
       await target.scrollIntoViewIfNeeded();
       const box = await target.boundingBox();
       assert(box, "Missing hover trigger: " + step.selector);
@@ -125,8 +127,9 @@ export function expandDocument(input) {
         if (
           (!containers || expanded.size > previousSize) &&
           height > element.clientHeight
-        )
+        ) {
           set("min-height", height + "px");
+        }
       }
       if (containers && !containers.has(element)) continue;
       if (
@@ -200,8 +203,9 @@ async function expandViewport(page, width, expanded, evidence) {
             !(value instanceof CSSUnitValue) ||
             value.unit !== "px" ||
             value.value <= 0
-          )
+          ) {
             return [];
+          }
 
           return [{ element, property, value: value.value }];
         });
@@ -242,6 +246,7 @@ export function checkStoryPreview(
   served,
 ) {
   if (side !== "candidate" || !entry.requireServedBuild) return;
+
   assert(
     binding &&
       binding.revision === revision &&
@@ -297,13 +302,15 @@ export function ownerPairProblem(
       [...evidence.loadersBefore, ...evidence.loadersAfter].some(
         (loader) => loader.overlaps,
       )
-    )
+    ) {
       return evidence;
+    }
     const { loaderWaits, ...witnesses } = evidence;
     return witnesses;
   };
-  if (!isDeepStrictEqual(atCapture(base), atCapture(candidate)))
+  if (!isDeepStrictEqual(atCapture(base), atCapture(candidate))) {
     return "Owner witnesses differ";
+  }
 }
 
 export function pageErrorNote(error) {
@@ -331,6 +338,7 @@ export function pendingStoryRequests() {
 export function storyWitness({ selector, id, within }) {
   const matches = [...document.querySelectorAll(selector)].filter((element) => {
     if (within && !within.contains(element)) return false;
+
     const { width, height } = element.getBoundingClientRect();
     return (
       width > 0 &&
@@ -395,19 +403,21 @@ export function hiddenChain(
       visibility !== "visible" ||
       display === "none" ||
       contentVisibility === "hidden"
-    )
+    ) {
       chain.push({
         node: node.localName + (node.id ? "#" + node.id : ""),
         opacity,
         visibility,
         display,
       });
+    }
   }
   return chain;
 }
 
 export function assertGeometryUnchanged(after, before, hidden) {
   if (isDeepStrictEqual(after, before)) return;
+
   // The sidecar keeps only the first line of the message, so the boxes ride on it as one line.
   const brief = ({ targetBox, cropped, documents }) =>
     JSON.stringify({
@@ -437,12 +447,13 @@ export async function stableStoryShot(capture, wait = delay) {
   for (let attempt = 1; attempt <= 4; attempt++) {
     const shot = await capture();
     if (isDeepStrictEqual(shot.before, shot.after)) return shot;
-    if (attempt === 4)
+    if (attempt === 4) {
       assert.deepEqual(
         shot.after,
         shot.before,
         "Content geometry changed during screenshot",
       );
+    }
     await wait(100 * 2 ** (attempt - 1));
   }
 }
@@ -485,12 +496,14 @@ export function measureStory({
           // Out-of-flow descendants can escape intermediate overflow clips.
           if (
             ["absolute", "fixed"].includes(view.getComputedStyle(node).position)
-          )
+          ) {
             break;
+          }
           const style = view.getComputedStyle(parent);
           const clips = (value) =>
             ["auto", "scroll", "hidden", "clip"].includes(value);
           if (!clips(style.overflowX) && !clips(style.overflowY)) continue;
+
           const box = parent.getBoundingClientRect();
           const margin = style.overflowClipMargin?.match(
             /(?:^|\s)([\d.]+)px(?:$|\s)/,
@@ -572,8 +585,9 @@ export function measureStory({
           visibilityProperty: true,
           opacityProperty: true,
         })
-      )
+      ) {
         continue;
+      }
       if (fullContent && element !== owner.scrollingElement) {
         const style = view.getComputedStyle(element);
         if (
@@ -604,6 +618,7 @@ export function measureStory({
       include(element, element.getBoundingClientRect());
       for (const child of element.childNodes) {
         if (child.nodeType !== 3 || !child.textContent.trim()) continue;
+
         const range = owner.createRange();
         range.selectNodeContents(child);
         for (const rect of range.getClientRects()) include(element, rect);
@@ -615,6 +630,7 @@ export function measureStory({
       ) {
         const doc = element.contentDocument;
         if (!doc) throw new Error("Cannot measure visible story frame");
+
         visit(doc.documentElement, {
           left: 0,
           top: 0,
@@ -623,8 +639,8 @@ export function measureStory({
         });
       }
     }
-    if (!Number.isFinite(bounds[0]))
-      throw new Error("Story has no visible content");
+    if (!Number.isFinite(bounds[0])) throw new Error("Story has no visible content");
+
     for (const [edge, owner] of Object.entries(owners)) {
       const parts = [];
       for (let node = owner; node; node = node.parentElement) {
@@ -711,11 +727,12 @@ export function measureStory({
       ),
     );
   }
-  if (right <= x || bottom <= y)
-    throw new Error("Target outside the document capture bounds");
+  if (right <= x || bottom <= y) throw new Error("Target outside the document capture bounds");
+
   const documentClip = { x, y, width: right - x, height: bottom - y };
-  if (documentClip.height > 32767)
+  if (documentClip.height > 32767) {
     throw new Error("Full content exceeds the Chromium capture limit");
+  }
   const region = { ...documentClip, x: x - view.scrollX, y: y - view.scrollY };
   return {
     cropped,
@@ -794,8 +811,9 @@ function collectScopes({ clip, masks, witness, region }) {
           opacityProperty: true,
           visibilityProperty: true,
         })
-      )
+      ) {
         continue;
+      }
 
       const box = element.getBoundingClientRect();
       const rect = {
@@ -825,15 +843,16 @@ function collectScopes({ clip, masks, witness, region }) {
     }
   }
   walk(root, 0, 0, []);
-  if (witness && !seenWitness)
-    throw new Error("No painted story witness inside capture");
+  if (witness && !seenWitness) throw new Error("No painted story witness inside capture");
+
   return [...scopes].sort((first, second) => first.localeCompare(second));
 }
 
 export function loaderObservation(input) {
   if (input?.startWait) globalThis.__vrtLoaderBlockers = [];
-  if (input?.lastBlocked && globalThis.__vrtLoaderBlockers?.length)
+  if (input?.lastBlocked && globalThis.__vrtLoaderBlockers?.length) {
     return globalThis.__vrtLoaderBlockers;
+  }
   const { x, y, width, height } = (input && "region" in input
     ? input.region
     : input) ?? {
@@ -859,8 +878,9 @@ export function loaderObservation(input) {
       !node ||
       seen.has(node) ||
       !node.checkVisibility({ opacityProperty: true, visibilityProperty: true })
-    )
+    ) {
       continue;
+    }
     seen.add(node);
     const { left, top, right, bottom } = node.getBoundingClientRect();
     const overlaps =
@@ -881,6 +901,7 @@ export function loaderObservation(input) {
   const blockers = areas.filter((area) => area.overlaps);
   if (input?.diagnostics) return input.lastBlocked ? blockers : areas;
   if (blockers.length) globalThis.__vrtLoaderBlockers = blockers;
+
   return blockers.length === 0;
 }
 
@@ -894,8 +915,8 @@ export async function settledScreenshot(
   entry,
 ) {
   const gate = { region, overlays, story: Boolean(id) };
-  if (evidence)
-    await page.evaluate(loaderObservation, { ...gate, startWait: true });
+  if (evidence) await page.evaluate(loaderObservation, { ...gate, startWait: true });
+
   try {
     await page.waitForFunction(loaderObservation, gate);
   } catch (error) {
@@ -925,11 +946,13 @@ export async function settledScreenshot(
     page.evaluate(loaderObservation, { ...gate, diagnostics: true });
   const before = await observe();
   if (evidence) evidence.loadersBefore = before;
+
   const blocking = (area) => area.overlaps;
   assert(!before.some(blocking), "Loading overlay covers screenshot");
   const png = await takeScreenshot();
   const after = await observe();
   if (evidence) evidence.loadersAfter = after;
+
   assert(!after.some(blocking), "Loading logo appeared during screenshot");
   return png;
 }
@@ -970,10 +993,12 @@ export function extendCaptureBounds([left, top, right, bottom]) {
       : shortfall[axis];
   const x = previous.x + grant("x");
   const y = previous.y + grant("y");
-  if (x !== previous.x || y !== previous.y)
+  if (x !== previous.x || y !== previous.y) {
     document.__vrtRewrites.set(root, "translate", x + "px " + y + "px", "");
+  }
   document.__vrtCaptureOffset = { x, y };
   if (!extent.isConnected) root.append(extent);
+
   for (const [property, value] of Object.entries({
     position: "absolute",
     "pointer-events": "none",
@@ -1006,8 +1031,9 @@ export function storyPositionedLayout() {
         opacityProperty: true,
         visibilityProperty: true,
       })
-    )
+    ) {
       continue;
+    }
     const rect = element.getBoundingClientRect();
     if (
       !rect.width ||
@@ -1016,8 +1042,9 @@ export function storyPositionedLayout() {
       rect.bottom <= 0 ||
       rect.left >= innerWidth ||
       rect.top >= innerHeight
-    )
+    ) {
       continue;
+    }
     positions.set(element, {
       storyPosition: position,
       x: rect.left,
@@ -1033,8 +1060,10 @@ export function nativeStickyLayout(original) {
   const snapshotOnly = original === false;
   const states = original || new WeakMap();
   if (original) states.captureOffset = document.__vrtCaptureOffset;
+
   for (const element of document.querySelectorAll("*")) {
     if (original && !states.has(element)) continue;
+
     const style = getComputedStyle(element);
     if (
       style.position === "fixed" ||
@@ -1066,8 +1095,9 @@ export function nativeStickyLayout(original) {
             style.position === "fixed" &&
             element.computedStyleMap?.().get("top")?.value === "auto" &&
             rect.bottom === innerHeight - parseFloat(style.bottom)
-          )
+          ) {
             native.viewportBottomInset = parseFloat(style.bottom);
+          }
           states.set(element, native);
         }
       } else {
@@ -1082,17 +1112,19 @@ export function nativeStickyLayout(original) {
           const insets = element.computedStyleMap?.();
           const top = parseFloat(style.top);
           const bottom = parseFloat(style.bottom);
-          if (Number.isFinite(top) && insets?.get("top")?.value !== "auto")
+          if (Number.isFinite(top) && insets?.get("top")?.value !== "auto") {
             document.__vrtRewrites.set(element, "top", top + delta + "px");
+          }
           if (
             Number.isFinite(bottom) &&
             insets?.get("bottom")?.value !== "auto"
-          )
+          ) {
             document.__vrtRewrites.set(
               element,
               "bottom",
               bottom - delta + "px",
             );
+          }
         }
       }
       continue;
@@ -1100,10 +1132,12 @@ export function nativeStickyLayout(original) {
     if (
       style.position !== "sticky" ||
       (original && !states.get(element)?.sticky)
-    )
+    ) {
       continue;
+    }
     const inlineStyle = element.style;
     const hadStyleAttribute = element.getAttribute("style") !== null;
+    const css = inlineStyle.cssText;
     const saved = ["inset", "top", "right", "bottom", "left"].map((name) => [
       name,
       inlineStyle.getPropertyValue(name),
@@ -1115,19 +1149,17 @@ export function nativeStickyLayout(original) {
       inlineStyle.setProperty("inset", "auto", "important");
       flow = element.getBoundingClientRect();
     } finally {
-      inlineStyle.removeProperty("inset");
-      for (const [name, value, priority] of saved.slice(1))
-        if (value === "") inlineStyle.removeProperty(name);
-        else inlineStyle.setProperty(name, value, priority);
-      if (!hadStyleAttribute && !inlineStyle.length)
+      inlineStyle.cssText = css;
+      if (!hadStyleAttribute && !inlineStyle.length) {
         element.removeAttribute("style");
+      }
     }
     const leaked = saved.filter(
       ([name, value, priority]) =>
         inlineStyle.getPropertyValue(name) !== value ||
         inlineStyle.getPropertyPriority(name) !== priority,
     );
-    if (leaked.length)
+    if (leaked.length || inlineStyle.cssText !== css) {
       throw new Error(
         "Sticky flow probe left an inline rewrite: " +
           element.localName +
@@ -1135,10 +1167,11 @@ export function nativeStickyLayout(original) {
             ? [...element.classList].map((name) => "." + name).join("")
             : "") +
           " " +
-          leaked.map(([name]) => name).join(","),
+          (leaked.map(([name]) => name).join(",") || "declaration order"),
       );
+    }
     const pinned = before.x !== flow.x || before.y !== flow.y;
-    if (!original)
+    if (!original) {
       states.set(element, {
         sticky: true,
         pinned,
@@ -1147,6 +1180,7 @@ export function nativeStickyLayout(original) {
         width: before.width,
         height: before.height,
       });
+    }
     if (original && pinned && !states.get(element).pinned) {
       document.__vrtRewrites.set(element, "inset", "auto");
       states.get(element).moved = true;
@@ -1170,8 +1204,9 @@ export function layoutHeights(nativeSticky) {
         ? [{ element, property, pixels, nativeFixed }]
         : [];
     });
-    if (nativeFixed && native.viewportBottomInset !== undefined)
+    if (nativeFixed && native.viewportBottomInset !== undefined) {
       items.push({ element, nativeFixed, native });
+    }
     if (
       nativeFixed &&
       computed.get("height")?.value === "auto" &&
@@ -1179,12 +1214,13 @@ export function layoutHeights(nativeSticky) {
       computed.get("bottom")?.value !== "auto" &&
       resolved.top.endsWith("px") &&
       resolved.bottom.endsWith("px")
-    )
+    ) {
       items.push({
         element,
         nativeFixed,
         stretchedHeight: native.height,
       });
+    }
     return items;
   });
 }
@@ -1203,13 +1239,16 @@ export function retainLayoutHeights({ items, onlyNativeFixed }) {
     document.__vrtRewrites.set(element, property, pixels);
   for (const { element, stretchedHeight } of eligible) {
     if (stretchedHeight === undefined) continue;
+
     const growth = element.getBoundingClientRect().height - stretchedHeight;
     const bottom = parseFloat(getComputedStyle(element).bottom);
-    if (growth > 0 && Number.isFinite(bottom))
+    if (growth > 0 && Number.isFinite(bottom)) {
       document.__vrtRewrites.set(element, "bottom", bottom + growth + "px");
+    }
   }
   for (const { element, native } of eligible) {
     if (!native) continue;
+
     const style = getComputedStyle(element);
     const bottom = parseFloat(style.bottom);
     const rect = element.getBoundingClientRect();
@@ -1223,8 +1262,9 @@ export function retainLayoutHeights({ items, onlyNativeFixed }) {
       rect.height !== native.height ||
       (rect.bottom !== innerHeight - bottom &&
         rect.bottom !== innerHeight - bottom + shift)
-    )
+    ) {
       continue;
+    }
     const delta = rect.top - (native.y + shift);
     if (delta) {
       document.__vrtRewrites.set(element, "bottom", bottom + delta + "px");
@@ -1259,8 +1299,9 @@ export async function fitTallCapture(
   if (
     before.documentClip.y + before.documentClip.height <= originalHeight &&
     page.viewportSize().height <= originalHeight
-  )
+  ) {
     return before;
+  }
 
   for (let attempt = 0; attempt < 12; attempt++) {
     const viewport = page.viewportSize();
@@ -1276,15 +1317,17 @@ export async function fitTallCapture(
       y >= 0 &&
       x + width <= right &&
       y + height <= viewport.height
-    )
+    ) {
       return before;
+    }
 
     assert(bottom <= 32767, "Full content exceeds the Chromium capture limit");
-    if (!allowDocumentWidth)
+    if (!allowDocumentWidth) {
       assert(
         before.documentClip.x + width <= viewport.width,
         "Tall capture exceeds the planned viewport width",
       );
+    }
     const growth = bottom - viewport.height;
     const heights =
       growth > 0
@@ -1370,12 +1413,13 @@ export function settleFloatingPlacement(element) {
     for (const box of doc.querySelectorAll(selector)) {
       const tip = box._tippy;
       if (tip) {
-        if (tip.state.isShown)
+        if (tip.state.isShown) {
           targets.set(box, {
             box: box.querySelector(".tippy-box") ?? box,
             tip,
             anchor: tip.reference,
           });
+        }
       } else if (box.checkVisibility({ visibilityProperty: true })) {
         targets.set(box, { box });
       }
@@ -1397,14 +1441,16 @@ export function settleFloatingPlacement(element) {
           box &&
           anchor.hasAttribute("aria-haspopup") &&
           box.checkVisibility({ visibilityProperty: true })
-        )
+        ) {
           targets.set(box, { box, anchor });
+        }
       }
     }
     return targets;
   };
   const initial = discover();
   if (!initial.size) return true;
+
   const bounds = (node) => {
     const { x, y, width, height } = node.getBoundingClientRect();
     return [x, y, width, height];
@@ -1474,8 +1520,9 @@ export function settleFloatingPlacement(element) {
               value.rect.every((n, i) => n === last.rect[i])
             );
           })
-        )
+        ) {
           return finish();
+        }
         previous = current;
         next();
       } catch (error) {
@@ -1501,6 +1548,7 @@ export async function recordScreenshot(
   const clipSpace =
     shooter === target ? "element" : options.fullPage ? "document" : "viewport";
   if (clipSpace === "element") await target.scrollIntoViewIfNeeded();
+
   const geometry = await target.evaluate(shotGeometry);
   records[name] = {
     ...geometry,
@@ -1670,8 +1718,9 @@ async function captureStoryClip(
     !(await witness.evaluate((element) =>
       Boolean(element.closest("dialog[open]")),
     ))
-  )
+  ) {
     await witness.scrollIntoViewIfNeeded();
+  }
   const { region } = await page.evaluate(measureStory, { witness });
   await page.waitForFunction(loaderObservation, {
     region,
@@ -1680,13 +1729,14 @@ async function captureStoryClip(
   });
   const state = await target.evaluate(storyText, id);
   const measure = async () => {
-    if (entry.captureAt)
+    if (entry.captureAt) {
       assert(
         await witness.evaluate(
           (element) => globalThis.__vrtCapturePhase.witness() === element,
         ),
         "Asserted story state changed during screenshot",
       );
+    }
     const geometry = await page.evaluate(measureStory, {
       witness,
       paintedOnly: !entry.fullContent,
@@ -1698,8 +1748,9 @@ async function captureStoryClip(
           opacityProperty: true,
           visibilityProperty: true,
         })
-      )
+      ) {
         throw new Error("Story target is no longer visible");
+      }
       const rect = element.getBoundingClientRect();
       const style = getComputedStyle(element);
       const inset = (side) =>
@@ -1739,8 +1790,9 @@ async function captureStoryClip(
       id,
       async () => {
         const scopeArgs = { masks: entry.masks, region: before.region };
-        if (target !== witness)
+        if (target !== witness) {
           await page.evaluate(collectScopes, { ...scopeArgs, witness: target });
+        }
         scopes = await page.evaluate(collectScopes, { ...scopeArgs, witness });
         return shotWitnesses(page, id, entry, before.region, evidence, () =>
           screenshotRegion(
@@ -1816,11 +1868,13 @@ export function installPhaseGate(phase) {
       !visible(element) ||
       !element.matches(phase.target) ||
       (phase.label && element.innerText.trim() !== phase.label)
-    )
+    ) {
       return null;
+    }
     const content = element.closest(phase.dialog);
     const dialog = content;
     if (!visible(dialog) || !visible(content)) return null;
+
     const markers = phase.marker
       ? Array.from(content.querySelectorAll(phase.marker))
       : [];
@@ -1831,12 +1885,11 @@ export function installPhaseGate(phase) {
       );
       if (!tooltip) return null;
       if (beforeAction) return dialog;
-      if (!visible(tooltip) || getComputedStyle(tooltip).opacity !== "1")
-        return null;
+      if (!visible(tooltip) || getComputedStyle(tooltip).opacity !== "1") return null;
     }
-    if (!phase.text.every((text) => content.innerText.includes(text)))
-      return null;
+    if (!phase.text.every((text) => content.innerText.includes(text))) return null;
     if (phase.marker && !markers.some(visible)) return null;
+
     return dialog;
   };
   globalThis.__vrtCapturePhase = {
@@ -1853,8 +1906,9 @@ export function installPhaseGate(phase) {
       async function captureBeforeAction(element, ...args) {
         if (!used && witness(element, true)) {
           occurrence++;
-          if (occurrence !== (phase.occurrence ?? 1))
+          if (occurrence !== (phase.occurrence ?? 1)) {
             return original.call(events, element, ...args);
+          }
           used = true;
           held = element;
           await new Promise((resolve) => {
@@ -1877,14 +1931,17 @@ async function waitForStory(page, id, asserted) {
     ({ id, asserted }) => {
       const channel = globalThis.__STORYBOOK_ADDONS_CHANNEL__;
       if (!channel) return false;
+
       const error =
         channel.last("playFunctionThrewException")?.[0] ??
         channel.last("storyThrewException")?.[0];
       if (error) return error.message || String(error);
       if (asserted && globalThis.__vrtCapturePhase?.witness()) return "held";
+
       const event = channel.last("storyFinished")?.[0];
       if (event?.storyId !== id || !event.status) return false;
       if (event.status !== "success") return "Story render or play failed";
+
       return channel.last("storyRendered")?.[0] === id && "success";
     },
     { id, asserted },
@@ -1914,6 +1971,7 @@ async function stablePaint(
       png = await take();
     } catch (error) {
       if (!error.retryableGifInventory) throw error;
+
       lastInventoryError = error;
       previous = undefined;
       repeats = 0;
@@ -1924,6 +1982,7 @@ async function stablePaint(
       previous && (await compare(previous, png, attempt)) ? repeats + 1 : 0;
     if (repeats === 2) {
       if (!accept || (await accept(png))) return png;
+
       previous = undefined;
       repeats = 0;
       await wait();
@@ -1944,9 +2003,11 @@ function paintDifference(a, b, attempts, sample) {
   let differing = 0;
   for (let i = 0; i < b.data.length; i += 4) {
     if (a.data.readUInt32BE(i) === b.data.readUInt32BE(i)) continue;
+
     const x = (i / 4) % b.info.width;
     const y = Math.floor(i / 4 / b.info.width);
     if (sample && differing === 0) Object.assign(sample, { x, y });
+
     left = Math.min(left, x);
     right = Math.max(right, x);
     top = Math.min(top, y);
@@ -1973,7 +2034,7 @@ export async function stableMapPaint(
   accept,
   history,
 ) {
-  if (!history)
+  if (!history) {
     return stableDecodedPaint(
       take,
       wait,
@@ -1983,12 +2044,14 @@ export async function stableMapPaint(
       hitTest,
       accept,
     );
+  }
   const images = new Map();
   const samples = [];
   const sample = async () => {
     const png = await take();
     const hash = createHash("sha256").update(png).digest("hex");
     if (!images.has(hash)) images.set(hash, png);
+
     samples.push(hash);
     return png;
   };
@@ -2045,7 +2108,8 @@ async function stableDecodedPaint(
         : " paint did not settle"),
     async (previous, png) => {
       if (previous.equals(png)) return true;
-      const { decodeRgba } = await import("./pixels.mjs");
+
+      const { decodeRgba } = await import("../score/pixels.mjs");
       const a =
         lastPaint?.bytes === previous
           ? lastPaint.image
@@ -2059,11 +2123,13 @@ async function stableDecodedPaint(
       );
       if (a.data.equals(b.data)) return true;
       if (evidence) changed = [a, b];
+
       return false;
     },
     async (attempts) => {
       await retainHistory?.();
       if (!evidence || !changed) return;
+
       const sample = hitTest ? {} : undefined;
       const difference = paintDifference(...changed, attempts, sample);
       evidence[field] = difference;
@@ -2143,7 +2209,7 @@ export function routePaint(
   page,
 ) {
   const wait = () => new Promise((resolve) => setTimeout(resolve, 150));
-  if (nativeViewport)
+  if (nativeViewport) {
     return stableDecodedPaint(
       take,
       wait,
@@ -2152,11 +2218,12 @@ export function routePaint(
       "Viewport",
       hitTest,
     );
+  }
   return take();
 }
 
 async function mapPixelDigest(png) {
-  const { decodeRgba } = await import("./pixels.mjs");
+  const { decodeRgba } = await import("../score/pixels.mjs");
   const { data, info } = await decodeRgba(png);
   return createHash("sha256")
     .update(info.width + "x" + info.height + ":")
@@ -2214,6 +2281,7 @@ export async function waitForStableLayout(
   let run = 0;
   while (run < stable) {
     if (now() >= deadline) return { settled: false, last };
+
     await sleep(poll);
     const current = await sample();
     run = JSON.stringify(current) === JSON.stringify(last) ? run + 1 : 0;
@@ -2401,8 +2469,9 @@ export function appReadySelector(entry, authReady, appReady) {
     entry.kind === "route" &&
     !entry.steps?.length &&
     entry.protected?.marker
-  )
+  ) {
     return entry.protected.marker;
+  }
   return entry.auth === "authenticated"
     ? authReady
     : entry.kind === "route"
@@ -2498,7 +2567,7 @@ async function capturePageWithinDeadline(
     );
     await page.addInitScript(installPhaseGate, phase);
   }
-  if (entry.storyPanel)
+  if (entry.storyPanel) {
     return captureStoryPanel(
       page,
       entry,
@@ -2508,14 +2577,16 @@ async function capturePageWithinDeadline(
       evidence,
       initialViewport,
     );
+  }
   const response = await page.goto(url.href);
   assert(response?.ok(), "Navigation failed for " + entry.key);
-  if (entry.kind === "story")
+  if (entry.kind === "story") {
     await waitForStory(
       page,
       url.searchParams.get("id"),
       Boolean(entry.captureAt),
     );
+  }
   if (readySelector) {
     const ready = page.locator(readySelector);
     await ready.waitFor({ state: "visible" });
@@ -2527,10 +2598,10 @@ async function capturePageWithinDeadline(
   };
 
   if (entry.kind !== "story") await waitForApp();
+
   for (const step of entry.steps) await performStep(page, step);
   if (entry.kind !== "story") await waitForApp();
-  if (entry.waitMs)
-    await new Promise((resolve) => setTimeout(resolve, entry.waitMs));
+  if (entry.waitMs) await new Promise((resolve) => setTimeout(resolve, entry.waitMs));
 
   const expectedUrl = entry.kind === "story" ? expectedStoryUrl(url) : url.href;
   if (expectedUrl !== url.href) {
@@ -2557,12 +2628,14 @@ async function capturePageWithinDeadline(
   const storyId =
     entry.kind === "story" ? url.searchParams.get("id") : undefined;
   if (storyId && entry.waitForLoading) await waitForAppLoading(page, evidence);
+
   const expanded = await page.evaluateHandle(() => new Set());
-  if (storyId && entry.clip === "dialog[open]" && !entry.captureAt)
+  if (storyId && entry.clip === "dialog[open]" && !entry.captureAt) {
     await page
       .locator(entry.clip + ":visible")
       .last()
       .waitFor({ state: "visible" });
+  }
   let nativeSticky;
   if (entry.kind !== "story") {
     try {
@@ -2638,8 +2711,9 @@ async function capturePageWithinDeadline(
   } else if (
     entry.fullContent ||
     !(entry.clip || entry.content || entry.terminal)
-  )
+  ) {
     await expandViewport(page, entry.width, expanded, evidence);
+  }
   for (const { selector, width } of entry.containers ?? []) {
     const measured = await page.locator(selector).evaluate(
       (element) =>
@@ -2660,8 +2734,7 @@ async function capturePageWithinDeadline(
   const viewportWidth = await page.evaluate(() => innerWidth);
   assert.equal(viewportWidth, entry.width, "Viewport missed its planned width");
   const storyClip = entry.kind === "story" && entry.clip;
-  if (entry.clip && !storyClip)
-    await page.locator(entry.clip).scrollIntoViewIfNeeded();
+  if (entry.clip && !storyClip) await page.locator(entry.clip).scrollIntoViewIfNeeded();
 
   const checkTerminal = async () => {
     if (entry.protected?.marker) {
@@ -2711,8 +2784,9 @@ async function capturePageWithinDeadline(
               visibilityProperty: true,
               opacityProperty: true,
             })
-          )
+          ) {
             continue;
+          }
 
           const bounds = child.getBoundingClientRect();
           if (
@@ -2725,11 +2799,12 @@ async function capturePageWithinDeadline(
         }
       }
     });
-    if (leftOverflow)
+    if (leftOverflow) {
       notes.push({
         kind: "app-bounds",
         detail: "Expanded content extends left of the capture origin",
       });
+    }
   }
   await expanded.dispose();
   await checkTerminal();
@@ -2785,8 +2860,8 @@ async function capturePageWithinDeadline(
         for (let attempt = 0; attempt < 12; attempt++) {
           await page.evaluate(nativeStickyLayout, nativeSticky);
           const measured = await geometry(containers);
-          if (!(await containers.evaluate((elements) => elements.size)))
-            return measured;
+          if (!(await containers.evaluate((elements) => elements.size))) return measured;
+
           await page.evaluate(expandDocument, { containers });
           await containers.evaluate((elements) => elements.clear());
         }
@@ -2812,12 +2887,13 @@ async function capturePageWithinDeadline(
       clip: entry.clip,
       masks: entry.masks,
     });
-    if (before.cropped)
+    if (before.cropped) {
       notes.push({
         kind: entry.kind === "story" ? "story-bounds" : "app-bounds",
         detail: "Content exceeds capture bounds",
         documents: before.documents,
       });
+    }
     const box = before.targetBox;
     const inset = await target.evaluate((element) => {
       const style = getComputedStyle(element);
@@ -2918,8 +2994,9 @@ async function capturePageWithinDeadline(
           !/Content geometry changed during screenshot|Target state changed during screenshot|API activity changed during screenshot/.test(
             error.message,
           )
-        )
+        ) {
           throw error;
+        }
         notes.length = priorNotes;
         await delay(100 * 2 ** attempt);
       }
@@ -2970,7 +3047,7 @@ export function installRewriteJournal() {
         name === property ||
         oldValue !== newValue ||
         oldPriority !== newPriority
-      )
+      ) {
         entries.push({
           path: elementPath,
           property: name,
@@ -2979,6 +3056,7 @@ export function installRewriteJournal() {
           newValue,
           newPriority,
         });
+      }
     }
   }
   document.__vrtRewrites = {

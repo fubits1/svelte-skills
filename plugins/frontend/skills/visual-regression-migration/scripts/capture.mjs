@@ -5,7 +5,7 @@ import {
   redactData,
   writeDiagnostic,
   writeFixture,
-} from "./redaction.mjs";
+} from "./shared/redaction.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
@@ -18,8 +18,8 @@ import {
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright";
-import { captureLaunchArgs } from "./capture-launch.mjs";
-import { scheduledIdentity, scopeToFrameOwner } from "./capture-scope.mjs";
+import { captureLaunchArgs } from "./capture/capture-launch.mjs";
+import { scheduledIdentity, scopeToFrameOwner } from "./capture/capture-scope.mjs";
 import {
   appReadySelector,
   capturePage,
@@ -30,23 +30,23 @@ import {
   installStoryPayload,
   pendingStoryRequests,
   entryMapStyle,
-} from "./capture-page.mjs";
+} from "./capture/capture-page.mjs";
 import {
   captureInputsHash,
   captureStem,
   captureStoryPhases,
   caseKey,
   checkPngWidth,
+  digest,
   parseListenerPid,
   probeAccount,
   readJson,
   requiresAccessProof,
   validAccessIntent,
-} from "./evidence.mjs";
+} from "./shared/evidence.mjs";
 import {
   assertFixtureHash,
   assertStoryFixtures,
-  digest,
   failedRequestNote,
   fixtureGroupDigests,
   identifyFrameMask,
@@ -54,14 +54,14 @@ import {
   readAppRecording,
   readSeedAnswers,
   retainAppRecording,
-} from "./fixtures.mjs";
+} from "./capture/fixtures.mjs";
 import {
   gifSourceManifest,
   trackImageResponses,
   verifyGifSources,
-} from "./gif-evidence.mjs";
+} from "./score/gif-evidence.mjs";
 
-import { identifyStoryHarness, identifyTree } from "./tree-identity.mjs";
+import { identifyStoryHarness, identifyTree } from "./plan/tree-identity.mjs";
 
 protectCli(import.meta.main);
 
@@ -124,11 +124,12 @@ for (const entry of entries) {
     );
     assert(process.env.AUTH_STATE, "Set AUTH_STATE for this account lane");
   }
-  if (entry.mapCanvas)
+  if (entry.mapCanvas) {
     assert(
       entry.kind === "story" && !requiresAccessProof(entry),
       "Offline canvas capture requires a story",
     );
+  }
   assert(caseKey.test(entry.key), "Unsafe case key");
 }
 const authState = entries.some((entry) => entry.auth === "authenticated")
@@ -266,16 +267,17 @@ const browserVersion = browser.version();
 const captureHarness = () =>
   [
     "capture.mjs",
-    "capture-launch.mjs",
-    "capture-page.mjs",
-    "redaction.mjs",
-    "fixed-overlap.mjs",
-    "gif-evidence.mjs",
+    "capture/capture-launch.mjs",
+    "capture/capture-page.mjs",
+    "capture/capture-scope.mjs",
+    "shared/redaction.mjs",
+    "capture/fixed-overlap.mjs",
+    "score/gif-evidence.mjs",
     "build-binding.mjs",
-    "pixels.mjs",
-    "evidence.mjs",
-    "fixtures.mjs",
-    "tree-identity.mjs",
+    "score/pixels.mjs",
+    "shared/evidence.mjs",
+    "capture/fixtures.mjs",
+    "plan/tree-identity.mjs",
   ].map((file) => digest(readFileSync(new URL(file, import.meta.url))));
 const harness = captureHarness();
 const records = [];
@@ -342,6 +344,7 @@ async function capturePhase(
     const filename = stem + ".json";
     const story = entry.kind === "story";
     if (story) svelteKitPayload = await installStoryPayload(context);
+
     answers = recording
       ? readSeedAnswers(
           story ? undefined : process.env.VRT_SEED_DIR,
@@ -352,8 +355,9 @@ async function capturePhase(
         ? readJson(path.join(fixtures, filename))
         : readAppRecording(fixtures, stem);
     // Story inputs come from MSW. Keep replay possible if play fails before verification.
-    if (recording && story && !entry.fixtureSource && !entry.mapCanvas)
+    if (recording && story && !entry.fixtureSource && !entry.mapCanvas) {
       saveAnswers(filename, answers);
+    }
     verify = await installFixtures(
       context,
       origin,
@@ -385,12 +389,13 @@ async function capturePhase(
       const recorded = recordedResponses.get(request);
       if (recorded) {
         note.fixtureMatch = recorded.match;
-        if (recorded.match === "matched" && recorded.status === status)
+        if (recorded.match === "matched" && recorded.status === status) {
           note.recordedResponse = {
             key: recorded.key,
             occurrence: recorded.occurrence,
             status,
           };
+        }
       }
       errors.push(
         identifyFrameMask(note, request, story && entry.masks).catch(
@@ -422,6 +427,7 @@ async function capturePhase(
         );
       }
       if (response.status() < 400) return;
+
       failedRequest(response.request(), response.status());
     });
     const readySelector = appReadySelector(entry, authReady, appReady);
@@ -462,7 +468,7 @@ async function capturePhase(
     if (recording) save(fixtures, gifFile, gifSourceManifest(shotGeometry));
     else verifyGifSources(shotGeometry, expectedGifSources);
     if (evidence.witnesses?.length) {
-      const { sharp } = await import("./pixels.mjs");
+      const { sharp } = await import("./score/pixels.mjs");
       const { x, y, width, height } = evidence.witnessRegion;
       for (const witness of evidence.witnesses) {
         const left = Math.max(0, Math.floor(witness.x - x));
@@ -523,12 +529,13 @@ async function capturePhase(
         served,
       };
     }
-    if (recording && (!story || entry.fixtureSource || entry.mapCanvas))
+    if (recording && (!story || entry.fixtureSource || entry.mapCanvas)) {
       saveAnswers(filename, answers);
+    }
     let fixtureProvenance;
     if (entry.fixtureSource) {
       const name = stem + ".fixture-source.json";
-      if (recording)
+      if (recording) {
         save(fixtures, name, {
           source: provenance.kind,
           revision: provenance.revision,
@@ -538,6 +545,7 @@ async function capturePhase(
           sha256: digest(JSON.stringify(answers)),
           fixtureHash,
         });
+      }
       fixtureProvenance = readJson(path.join(fixtures, name));
       assert.equal(fixtureProvenance.source, entry.fixtureSource);
       assert.equal(fixtureProvenance.key, entry.key);
@@ -551,8 +559,9 @@ async function capturePhase(
         phasePath,
         phase,
       );
-      if (provenance.kind === entry.fixtureSource)
+      if (provenance.kind === entry.fixtureSource) {
         assert.equal(fixtureProvenance.treeHash, treeHash);
+      }
     }
     if (story) {
       if (recording) {
@@ -627,7 +636,7 @@ async function capturePhase(
       recording &&
       entry.kind !== "story" &&
       !existsSync(path.join(fixtures, stem + ".json"))
-    )
+    ) {
       await retainAppRecording(
         verify,
         answers,
@@ -635,6 +644,7 @@ async function capturePhase(
         (data) => saveAnswers(stem + ".json", data),
         (failure) => save(fixtures, stem + ".record-failure.json", failure),
       );
+    }
     if (page && entry.kind === "story") {
       const probe = (label, work) =>
         boundedCleanup(label, (async () => work())()).catch((probeError) => ({
@@ -671,6 +681,7 @@ async function capturePhase(
       }
     }
     if (!existsSync(diagnostic)) process.exitCode = 1;
+
     record = {
       key: entry.key,
       phase,
@@ -689,8 +700,7 @@ async function capturePhase(
           "read capture rewrites",
           page.evaluate(() => document.__vrtRewrites?.entries),
         );
-        if (record.ok)
-          assert(Array.isArray(rewrites), "Missing capture rewrite journal");
+        if (record.ok) assert(Array.isArray(rewrites), "Missing capture rewrite journal");
         if (rewrites) evidence.rewrites = rewrites;
       }
     } catch (journalError) {
@@ -704,6 +714,7 @@ async function capturePhase(
       await boundedCleanup("context.close", context.close());
     } catch (closeError) {
       if (!record) throw closeError;
+
       record.ok = false;
       record.notes.push("Cleanup failed: " + errorLine(closeError.message));
       record.error = record.notes.join(", ");
@@ -711,6 +722,7 @@ async function capturePhase(
   }
   record = redactData(record);
   if (!record.ok) printDiagnostic(process.stderr, entry.key, ...record.notes);
+
   return record;
 }
 
@@ -731,6 +743,7 @@ try {
     records.push(final);
     if (!final.ok) save(run, final.key + ".json", final);
     if (initial) save(run, entry.key + ".initial.json", initial);
+
     assert.equal(
       getCaptureServer(origin),
       serverPid,
@@ -746,12 +759,13 @@ assert.deepEqual(
   "Served worktree changed during capture",
 );
 assert.deepEqual(captureHarness(), harness, "Capture input inventory changed");
-if (storyHarness)
+if (storyHarness) {
   assert.deepEqual(
     identifyStoryHarness(process.env.VRT_STORY_HARNESS, tree),
     storyHarness,
     "Storybook capture harness changed",
   );
+}
 for (const record of records)
   if (record.ok) save(run, record.key + ".json", record);
 save(run, "run.json", {

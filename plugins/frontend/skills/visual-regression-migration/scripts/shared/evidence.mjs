@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { digest } from "./fixtures.mjs";
+import { createHash } from "node:crypto";
+
+export function digest(content) {
+  return createHash("sha256").update(content).digest("hex");
+}
 
 const pngHeader = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
 
@@ -95,8 +99,9 @@ export async function captureStoryPhases(entry, capture) {
     entry.captureAt ||
     entry.storyPanel ||
     !final.ok
-  )
+  ) {
     return { final };
+  }
 
   // Either replay can be the first to discover a blank final. Freeze both phases independently.
   const url = new URL(entry.path, "http://localhost");
@@ -131,6 +136,7 @@ export function validAccessIntent({ auth, account, protected: required }) {
 
 export function verifiedAccess(entry, { access }) {
   if (!requiresAccessProof(entry)) return true;
+
   return (
     validAccessIntent(entry) &&
     access?.account?.user === entry.account.user &&

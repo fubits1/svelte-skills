@@ -5,14 +5,14 @@ import { dirname, join } from "node:path";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 
-import { freezeAttachments, readJson } from "./evidence.mjs";
-import { applyReviewResults, reviewPictures } from "./review-result.mjs";
-import { reviewCategories } from "./acceptance.mjs";
-import { acceptedPairs, componentCoverage } from "./coverage.mjs";
+import { freezeAttachments, readJson } from "./shared/evidence.mjs";
+import { applyReviewResults, reviewPictures } from "./review/review-result.mjs";
+import { reviewCategories } from "./review/acceptance.mjs";
+import { acceptedPairs, componentCoverage } from "./review/coverage.mjs";
 
 export default defineConfig(async () => {
   const root = import.meta.dirname;
-  const include = ["compare.test.mjs"];
+  const include = ["review/compare.test.mjs"];
   if (!process.env.VITEST) return { root, test: { include } };
 
   assert(process.env.VRT_REPORT, "set VRT_REPORT to the scored report.json");
@@ -47,6 +47,7 @@ export default defineConfig(async () => {
     ];
     for (const { image: owner, field = "attachments", label } of sets) {
       if (!owner?.[field]) continue;
+
       owner[field] = owner[field].flatMap((image) => {
         try {
           const [frozen] = freezeAttachments([image], join(run, "verified"));

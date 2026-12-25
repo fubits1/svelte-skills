@@ -44,5 +44,5 @@ pnpm lint:file src/lib/components/stories/MyComponent.stories.svelte src/lib/com
 pnpm test:story MyComponent
 
 # edited markdown docs
-pnpm exec markdownlint docs/STORYBOOK.md docs/STORYBOOK-DECORATOR.md
+pnpm exec markdownlint-cli2 docs/STORYBOOK.md docs/STORYBOOK-DECORATOR.md
 ```

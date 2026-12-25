@@ -135,7 +135,7 @@ After setup, including any network mocks, run `pnpm test:storybook` as the `svel
 For markdown linting:
 
 ```bash
-pnpm add -D markdownlint-cli
+pnpm add -D markdownlint-cli2
 ```
 
 The scripts depend on `dax` and `tinyglobby`:

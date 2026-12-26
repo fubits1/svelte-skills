@@ -1093,6 +1093,9 @@
     );
     port.postMessage({ type: "MOCK_RESPONSE" });
     await new Promise((resolve) => setImmediate(resolve));
+    t.mock.timers.tick(74);
+    assert.equal(sent, undefined);
+    t.mock.timers.tick(1);
     assert.equal(sent?.data.status, 204);
   });
 

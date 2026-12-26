@@ -5,7 +5,6 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 
 const stylesheet = /\.(?:svelte|css|scss|pcss|postcss)$/i
-const styleBlock = /<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi
 const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/gm
 const queryRule = /^(media|container)$/i
 const length = String.raw`(\d*\.?\d+)(px|em|rem)`
@@ -85,6 +84,19 @@ function files(root, inputs) {
 	return result
 }
 
+function styleBlocks(source, require) {
+	// Let PostCSS parse SCSS. Keep source offsets intact for the Svelte parser.
+	const masked = source.replace(
+		/(<style\b[^>]*>)([\s\S]*?)(?=<\/style\s*>)/gi,
+		(_, tag, body) => tag + ' '.repeat(body.length)
+	)
+	const { css } = require('svelte/compiler').parse(masked, { modern: true, loose: true })
+	if (!css) return []
+
+	const { start, end } = css.content
+	return [[source.slice(start, end), source.slice(0, start).split('\n').length - 1]]
+}
+
 export function changedQueries(base, candidate, inputs) {
 	const require = createRequire(path.resolve(candidate, 'package.json'))
 	const parser = require(process.env.VRT_SCSS_PARSER || 'postcss-scss')
@@ -108,12 +120,7 @@ export function changedQueries(base, candidate, inputs) {
 				Number(match[1 + side * 2]),
 				Number(match[2 + side * 2] ?? 1)
 			])
-			const blocks = file.endsWith('.svelte')
-				? Array.from(source.matchAll(styleBlock), (match) => [
-						match[1],
-						source.slice(0, match.index + match[0].indexOf('>') + 1).split('\n').length - 1
-					])
-				: [[source, 0]]
+			const blocks = file.endsWith('.svelte') ? styleBlocks(source, require) : [[source, 0]]
 			for (const [css, offset] of blocks) {
 				const hit = (start, end) =>
 					changed.some(

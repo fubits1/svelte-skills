@@ -152,6 +152,14 @@ export function identifyTree(tree, expectedCommit, workspace) {
   }
   const paths = ["--", ...inputs, ...excluded];
   const names = (flags) => git(flags).toString().split("\0").filter(Boolean);
+  if (!copy) {
+    for (const entry of names(["ls-files", "-v", "-z", ...paths])) {
+      assert(
+        !/^[a-zS] /.test(entry),
+        "Input has assume-unchanged or skip-worktree: " + entry.slice(2),
+      );
+    }
+  }
   let candidateAdditions;
   if (candidate) {
     const overrides = process.env.VRT_BASE_OVERRIDES

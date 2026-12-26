@@ -142,6 +142,16 @@
     assert.ok(probes.every((probe) => probe.length <= 1));
   });
 
+  await test("Svelte query extraction ignores examples inside scripts", (t) => {
+    const candidate = workspace(t);
+    t.mock.property(process, "env", { ...process.env, VRT_SCSS_PARSER: resolveScssParser() });
+    writeFileSync(path.join(candidate, "Card.svelte"), `
+      <script>const sample = '<style>@media (orientation: landscape) { p { color: red } }</style>'</script>
+      <style lang="scss">$color: red; @media (max-width: 700px) { p { color: $color } }</style>`);
+    const rules = changedQueries(workspace(t), candidate, ["Card.svelte"]);
+    assert.deepEqual(rules.map((rule) => rule.query), ["(max-width: 700px)"]);
+  });
+
   await test("multiline media and container changes include nested queries", (t) => {
     const base = workspace(t);
     const candidate = workspace(t);
@@ -201,6 +211,16 @@
       uncovered: JSON.parse(readFileSync(plan + ".manifest.json")).uncovered,
     };
   }
+
+  await test("fill values survive planning without admitting credentials", (t) => {
+    const plan = (value) => planManifest(t, { widths: [narrow] }, [{
+      ...entry, kind: "state", terminal: "#done", steps: [{ action: "fill", selector: "#name", value }],
+    }]);
+    assert.equal(plan("Cookie: Chocolate").cases[0].steps[0].value, "Cookie: Chocolate");
+    assert.throws(() => plan("Cookie: name=synthetic"), /credential/i);
+    const headers = JSON.stringify({ headers: [{ value: "synthetic", name: "Authorization" }] });
+    assert.throws(() => plan(headers), /credential/i);
+  });
 
   await test("manifest requires top-level widths", (t) => {
     assert.throws(
@@ -1163,6 +1183,8 @@
         "|Blank pairs|0 confirmed (1 unchecked)|-1|",
         "|Vitest UI FAIL|3|-2|",
       ]);
+      // Leave the report unchanged for one watch interval before deleting the image.
+      await new Promise((resolve) => setTimeout(resolve, 1250));
       rmSync(actual);
       const missing = await readStatsTable(lines);
       assert.ok(missing.includes("|first|attachment verification failed|-|"));
@@ -1586,6 +1608,19 @@
         assert.equal(report.witnesses[target.file].length, 0);
       },
     );
+    function control(name, entries, left, right) {
+      const planPath = path.join(folder, name + "-plan.json");
+      const targetsPath = path.join(folder, name + "-targets.json");
+      const output = path.join(folder, name);
+      save(planPath, entries);
+      save(targetsPath, [target]);
+      execFileSync(process.execPath, [
+        path.join(import.meta.dirname, "controls.mjs"),
+        planPath, targetsPath, left, right, output, entries[0].key,
+      ]);
+      return output;
+    }
+
     await t.test("Side-specific story harness", async (t) => {
       const entries = [{ ...plan[0], kind: "story" }];
       const [left, right] = ["base", "candidate"].map((side, index) => {
@@ -1621,6 +1656,16 @@
       assert(pinned.passed);
       const payloads = { base: { base: "" }, candidate: { base: "" } };
       assert.deepEqual(pinned.svelteKitPayload, payloads);
+      await t.test("state mismatch prevents approval of a shifted crop", async () => {
+        const file = path.join(right, "first.json");
+        const original = readJson(file);
+        const changed = readJson(file);
+        changed.shotGeometry.main.targetDocumentRect.x++;
+        save(file, { ...changed, state: "different card" });
+        const mismatch = await compare("shifted-state");
+        save(file, original);
+        assert.equal(mismatch.reason, "Different or unknown target state");
+      });
       await t.test(
         "asserted screenshots require the planned phase, completed play, bound inputs and nonblank pixels",
         async () => {
@@ -1740,6 +1785,12 @@
           assert.equal(initial.passed, true, initial.reason);
           assert.equal(initial.phase, "initial");
           assert.equal(initial.final.blank, true);
+          await t.test("control alters the compared initial phase", () => {
+            const copy = path.join(folder, "initial-copy");
+            cpSync(left, copy, { recursive: true });
+            const output = control("initial-control", entries, left, copy);
+            assert.equal(readJson(path.join(output, "red/report.json")).pairs[0].phase, "initial");
+          });
           assert.match(initial.message, /blank final.*render-only/i);
           await t.test(
             "closed dialog leaves an empty final viewport on both trees",
@@ -2201,6 +2252,7 @@
       "failed replay attaches the available diagnostic PNG to its row",
       async () => {
         const directory = capture("diagnostic", "candidate", "3", plan);
+        writeFileSync(path.join(directory, "first.overlay.png"), png, { mode: 0 });
         save(path.join(directory, "first.json"), {
           ok: false,
           error: "missing POST /panel",
@@ -2448,22 +2500,24 @@
         digestMismatch,
       );
     });
+    await t.test("control scores a selected supplement directly", () => {
+      const entries = [{ ...plan[0], supplementOf: "parent" }];
+      const sides = ["left", "right"].map(name => capture(name + "-supplement", "base", "1", entries));
+      control("control-supplement", entries, ...sides);
+    });
+
     await t.test("red control provenance", () => {
       const noise = capture("noise", "base", "1", plan);
-      const planPath = path.join(folder, "plan.json"),
-        targetsPath = path.join(folder, "control-targets.json"),
-        output = path.join(folder, "controls");
-      save(planPath, plan);
-      save(targetsPath, [target]);
-      execFileSync(process.execPath, [
-        path.join(import.meta.dirname, "controls.mjs"),
-        planPath,
-        targetsPath,
-        base,
-        noise,
-        output,
-        "first",
-      ]);
+      const note = { kind: "failed-request", detail: "GET image /missing" };
+      const setupHash = digest("setup");
+      const fixtureHash = digest("fixture");
+      const inputsHash = digest(JSON.stringify({ setupHash, fixtureHash }));
+      for (const dir of [base, noise]) {
+        const file = path.join(dir, "first.json");
+        save(file, { ...readJson(file), setupHash, fixtureHash, inputsHash, notes: [note] });
+      }
+      const output = control("controls", plan, base, noise);
+      assert.deepEqual(readJson(path.join(noise, "first.json")).notes, [note]);
       const record = readJson(path.join(output, "altered/first.json"));
       assert.equal(record.controlSource.pngHash, digest(png));
       assert.equal(record.controlSource.path, path.join(noise, "first.png"));

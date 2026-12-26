@@ -51,6 +51,8 @@ test("credential patterns are detected and removed from structured and inline ev
     "Authorization",
     "Proxy-Authorization",
     "token",
+    "authToken",
+    "auth_token",
     "password",
     "passwd",
     "apiKey",

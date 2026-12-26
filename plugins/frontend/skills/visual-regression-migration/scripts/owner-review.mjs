@@ -4,7 +4,7 @@ import { protectCli, redactData } from "./shared/redaction.mjs";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { acceptedFile } from "./review/coverage.mjs";
+import { acceptedFile, attachmentsVerified } from "./review/coverage.mjs";
 import { reviewPassed } from "./review/review-result.mjs";
 import { bindingFor, reviewCategories, sameBinding } from "./review/acceptance.mjs";
 import { digest } from "./shared/evidence.mjs";
@@ -60,16 +60,24 @@ function countAccepted(categories) {
   return Object.values(categories).filter((category) => category === "accepted by owner").length;
 }
 
+function currentCategories(pairs, accepted) {
+  const categories = reviewCategories(pairs, accepted);
+  for (const pair of pairs) {
+    if (!attachmentsVerified(pair)) categories[pair.key] = "attachment verification failed";
+  }
+  return categories;
+}
+
 function renderPage() {
   const accepted = loadAccepted();
   const { pairs } = readReport();
-  const categories = reviewCategories(pairs, accepted);
+  const categories = currentCategories(pairs, accepted);
   const failed = pairs.filter(
     (pair) => !reviewPassed(pair, categories[pair.key]) || categories[pair.key],
   );
   const cards = failed
     .map((pair, index) => {
-      const binding = bindingFor(pair);
+      const binding = categories[pair.key] === "attachment verification failed" ? undefined : bindingFor(pair);
       const checked = sameBinding(binding, accepted[pair.key]);
       const attachments = [];
       for (const [phase, group] of [
@@ -196,7 +204,8 @@ const server = createServer((request, response) => {
       }
       const { key, binding, accepted: on } = payload ?? {};
       const { pairs } = readReport();
-      const current = bindingFor(pairs.find((pair) => pair.key === key));
+      const pair = pairs.find((pair) => pair.key === key);
+      const current = pair && attachmentsVerified(pair) && bindingFor(pair);
       if (
         typeof on !== "boolean" ||
         !Object.hasOwn(binding ?? {}, "companions") ||
@@ -212,7 +221,7 @@ const server = createServer((request, response) => {
       }
 
       response.writeHead(200, { "content-type": "application/json" });
-      const categories = reviewCategories(pairs, accepted);
+      const categories = currentCategories(pairs, accepted);
       response.end(
         JSON.stringify({
           count: countAccepted(categories),

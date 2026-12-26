@@ -3,7 +3,7 @@ import { isUtf8 } from "node:buffer";
 import { writeFileSync } from "node:fs";
 
 const field =
-  "(?:password|passwd|api[_-]?key|client[_-]?secret|cookies?|set[-_]?cookies?2?|authorization|proxy-authorization|x-(?:auth|csrf|xsrf)[\\w-]*|x-api-key|x-access-token|jsessionid|session(?:[_-]?id)?|remember[-_]?me|(?:(?:access|refresh)[_-]?)?token)";
+  "(?:password|passwd|api[_-]?key|client[_-]?secret|cookies?|set[-_]?cookies?2?|authorization|proxy-authorization|x-(?:auth|csrf|xsrf)[\\w-]*|x-api-key|x-access-token|jsessionid|session(?:[_-]?id)?|remember[-_]?me|(?:(?:access|refresh|auth)[_-]?)?token)";
 const privateField = new RegExp("^" + field + "$", "i");
 const headerContainer = /^(?:rawHeaders|headers)$/i;
 const assignment = new RegExp(

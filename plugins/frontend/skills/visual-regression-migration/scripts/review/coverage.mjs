@@ -63,6 +63,15 @@ export function componentCoverage(
   });
 }
 
+export function attachmentsVerified(pair) {
+  try {
+    for (const { path, hash } of reportedAttachments(pair)) readVerifiedPng(path, hash);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function counts(report, accepted = acceptedPairs(report)) {
   assert.equal(report.proofVersion, 3, "Score report lacks proven-pair checks");
   const { pairs, witnesses } = report;
@@ -72,15 +81,13 @@ export function counts(report, accepted = acceptedPairs(report)) {
   );
   const categories = reviewCategories(pairs, accepted);
   for (const pair of pairs) {
-    try {
-      for (const { path, hash } of reportedAttachments(pair)) readVerifiedPng(path, hash);
-    } catch {
+    if (!attachmentsVerified(pair)) {
       categories[pair.key] = accepted[pair.key] ? "acceptance stale" : "attachment verification failed";
     }
   }
   const proven = new Set(
     pairs
-      .filter((pair) => reviewPassed(pair, categories[pair.key]))
+      .filter((pair) => reviewPassed(pair, categories[pair.key], report.threshold < 100))
       .map((pair) => pair.key),
   );
   const components = Object.values(witnesses);
@@ -96,7 +103,7 @@ export function counts(report, accepted = acceptedPairs(report)) {
     total: pairs.length,
     covered,
     scopeCovered,
-    uiFail: pairs.length - proven.size + components.length - covered,
+    uiFail: pairs.filter((pair) => !reviewPassed(pair, categories[pair.key])).length + components.length - covered,
     targets: components.length,
     blank: pairs.filter((pair) => pair.blank === true).length,
     unchecked: pairs.filter((pair) => typeof pair.blank !== "boolean").length,

@@ -1,6 +1,6 @@
-import { protectCli, redactText, writeDiagnostic } from "./shared/redaction.mjs";
+import { containsCredential, protectCli, redactText, writeDiagnostic } from "./shared/redaction.mjs";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { sanitize, storyNameFromExport } from "storybook/internal/csf";
 
 import {
@@ -369,12 +369,20 @@ if (manifest.baseOverrides || manifest.baseIdentity !== undefined) {
     );
   }
 }
+// A cookie header requires a name=value pair. Scan fill text without changing what the browser types.
+const checked = JSON.stringify(cases, (key, value) => {
+  if (key !== "value" || typeof value !== "string") return value;
+
+  assert(!containsCredential(value.replace(/^cookie:\s*(?!.*=)/i, "")), "Plan contains credentials");
+  return undefined;
+});
+assert(!containsCredential(checked), "Plan contains credentials");
 writeDiagnostic(
   planFile + ".manifest.json",
   { ...manifest, uncovered },
   { flag: "wx" },
 );
-writeDiagnostic(planFile, cases, { flag: "wx" });
+writeFileSync(planFile, JSON.stringify(cases, null, 2) + "\n", { flag: "wx", mode: 0o600 });
 process.stdout.write(
   `${cases.length} required cases, ${uncovered.length} uncovered rules in ${redactText(planFile)}.manifest.json\n`,
 );

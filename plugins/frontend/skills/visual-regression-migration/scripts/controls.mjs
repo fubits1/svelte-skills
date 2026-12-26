@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { caseKey, digest } from "./shared/evidence.mjs";
+import { captureStem, caseKey, digest } from "./shared/evidence.mjs";
 import { decodeRgba, sharp } from "./score/pixels.mjs";
 import {
   indexCaptures,
@@ -47,17 +47,9 @@ assert.equal(
   "controls require two captures of the same tree",
 );
 mkdirSync(output);
-const noise = await score(
-  plan,
-  targets,
-  [noiseA],
-  [noiseB],
-  join(output, "noise"),
-  threshold,
-  true,
-  false,
-  allowThreshold,
-);
+const compare = (name, left, right) =>
+  score(plan, targets, [left], [right], join(output, name), threshold, true, true, allowThreshold);
+const noise = await compare("noise", noiseA, noiseB);
 if (noise.pairs[0].reason?.includes("capture inputs differ")) {
   throw new Error(
     "Capture inputs differ. Use identical settings including the origin.",
@@ -71,57 +63,49 @@ assert(
   Object.values(noise.witnesses).some((keys) => keys.includes(key)),
   "choose a pilot showing a touched component",
 );
+const { phase } = noise.pairs[0];
+const reference = join(output, "reference");
 const altered = join(output, "altered");
-mkdirSync(altered);
-for (const file of ["tree.json", "run.json"])
-  writeDiagnostic(
-    join(altered, file),
-    JSON.parse(readFileSync(join(noiseB, file))),
-  );
-for (const name of ["viewport", "overlay"]) {
-  if (second.record.ownerEvidence?.[name + "Hash"]) {
-    const file = key + "." + name + ".png";
-    copyFileSync(join(noiseB, file), join(altered, file));
+for (const [source, destination, final] of [[noiseA, reference, first], [noiseB, altered, second]]) {
+  mkdirSync(destination);
+  for (const file of ["tree.json", "run.json"]) {
+    writeDiagnostic(join(destination, file), readJson(join(source, file)));
+  }
+  writeDiagnostic(join(destination, "selected.json"), [key], { flag: "wx" });
+
+  for (const step of phase === "initial" ? ["final", "initial"] : ["final"]) {
+    const { record, bytes, path } = step === "final"
+      ? final
+      : readCapture(indexCaptures([source]), plan[0], step);
+    const stem = captureStem(key, step);
+    for (const shot of ["viewport", "overlay"]) {
+      if (!record.ownerEvidence?.[shot + "Hash"]) continue;
+      const file = stem + "." + shot + ".png";
+      copyFileSync(join(source, file), join(destination, file));
+    }
+    const png = join(destination, stem + ".png");
+    const invert = destination === altered && step === phase;
+    if (invert) {
+      const { data, info } = await decodeRgba(bytes);
+      await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } })
+        .negate({ alpha: false })
+        .png()
+        .toFile(png);
+    } else copyFileSync(path, png);
+
+    // Noise scoring already checked request notes that require identical pixels.
+    writeDiagnostic(join(destination, stem + ".json"), {
+      ...record,
+      notes: step === phase ? [] : record.notes,
+      pngHash: digest(readFileSync(png)),
+      controlSource: {
+        path, pngHash: record.pngHash, treeHash: record.treeHash, key,
+        operation: invert ? "invert RGB" : "reference",
+      },
+    }, { flag: "wx" });
   }
 }
-const { data, info } = await decodeRgba(second.bytes);
-for (let offset = 0; offset < data.length; offset += 4) {
-  data[offset] ^= 255;
-  data[offset + 1] ^= 255;
-  data[offset + 2] ^= 255;
-}
-await sharp(data, {
-  raw: { width: info.width, height: info.height, channels: 4 },
-})
-  .png()
-  .toFile(join(altered, key + ".png"));
-writeDiagnostic(
-  join(altered, key + ".json"),
-  {
-    ...second.record,
-    pngHash: digest(readFileSync(join(altered, key + ".png"))),
-    controlSource: {
-      path: second.path,
-      pngHash: second.record.pngHash,
-      treeHash: second.record.treeHash,
-      key,
-      operation: "invert RGB",
-    },
-  },
-  { flag: "wx" },
-);
-writeDiagnostic(join(altered, "selected.json"), [key], { flag: "wx" });
-const red = await score(
-  plan,
-  targets,
-  [noiseA],
-  [altered],
-  join(output, "red"),
-  threshold,
-  true,
-  false,
-  allowThreshold,
-);
+const red = await compare("red", reference, altered);
 assert(
   isPixelFailure(red.pairs[0]),
   "altered candidate must fail on pixels",

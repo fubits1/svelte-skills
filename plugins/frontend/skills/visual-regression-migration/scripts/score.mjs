@@ -6,7 +6,7 @@ import {
 	writeDiagnostic
 } from './shared/redaction.mjs'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs'
+import { mkdirSync, readFileSync, realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
 import { pathToFileURL } from 'node:url'
@@ -415,7 +415,10 @@ export async function score(
 					expected.candidate,
 					'candidate identity differs from scoring pin'
 				)
-				assert(control || !candidate.record.controlSource, 'Synthetic control in migration score')
+				assert(
+					control || !(base.record.controlSource || candidate.record.controlSource),
+					'Synthetic control in migration score'
+				)
 				assert(['base', 'base-copy'].includes(base.kind), 'Expected a base capture')
 				assert(
 					control ? candidate.kind === base.kind : candidate.kind === 'candidate',
@@ -532,8 +535,9 @@ export async function score(
 				} = {}) => observations
 				const mainPins = base.record.shotGeometry?.main?.gifPins?.length
 				const ownerProblem =
-					symmetricCaptureProblem(base.record, candidate.record, entry) ??
-					(!hasState ? 'Missing target state' : undefined)
+					(!hasState ? 'Missing target state' : undefined) ??
+					(!sameState ? 'Different or unknown target state' : undefined) ??
+					symmetricCaptureProblem(base.record, candidate.record, entry)
 				const captureProblem =
 					(!clean || result.cropped ? 'Capture problem noted or evidence missing' : undefined) ??
 					companionPinProblem ??
@@ -574,7 +578,6 @@ export async function score(
 					(Object.values(companions).some((image) => image.blank)
 						? 'Blank companion capture'
 						: undefined) ??
-					(!sameState ? 'Different or unknown target state' : undefined) ??
 					captureProblem ??
 					(result.blank
 						? 'Blank content box'
@@ -633,9 +636,12 @@ export async function score(
 					? ['', '.initial', '.viewport', '.overlay', '.initial.viewport', '.initial.overlay']
 					: ['', '.viewport', '.overlay']) {
 					const path = join(directory, key + suffix + '.png')
-					if (!existsSync(path)) continue
-
-					const bytes = readFileSync(path)
+					let bytes
+					try {
+						bytes = readFileSync(path)
+					} catch {
+						continue
+					}
 					attachments.push({
 						name: side + suffix,
 						path,

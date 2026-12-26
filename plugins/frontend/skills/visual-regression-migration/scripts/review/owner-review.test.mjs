@@ -49,6 +49,13 @@ test("owner review blocks framing and keeps approved case IDs on reload", async 
     body: JSON.stringify({ key, binding: bindingFor(pair), accepted }),
   });
   assert.equal((await accept("https://example.invalid")).status, 403);
+  const missing = { ...pair, attachments: [...attachments, { name: "diff", path: file + ".png", hash: attachments[0].hash }] };
+  writeFileSync(report, JSON.stringify({ pairs: [missing] }));
+  assert.equal((await accept()).status, 400);
+  const unavailable = await (await fetch(url)).text();
+  assert.match(unavailable, /<input[^>]* disabled/);
+  assert.match(unavailable, /attachment verification failed/);
+  writeFileSync(report, JSON.stringify({ pairs: [pair, { ...missing, key: "resolved" }] }));
   const writer = new DatabaseSync(file + ".lock");
   writer.exec("BEGIN IMMEDIATE");
   writeFileSync(file + ".tmp", "interrupted save");

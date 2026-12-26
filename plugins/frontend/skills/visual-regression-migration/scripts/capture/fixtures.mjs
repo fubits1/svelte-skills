@@ -244,6 +244,15 @@ function observeStoryWorker({
           url.pathname +
           url.search;
         const reply = { label, guarded };
+        if (replyDelayMs && guarded) {
+          const port = ports[0];
+          const send = port.postMessage.bind(port);
+          port.postMessage = (message, ...transfer) => {
+            if (message.type !== "MOCK_RESPONSE") return send(message, ...transfer);
+
+            setTimeout(() => send(message, ...transfer), replyDelayMs);
+          };
+        }
         if (replay && (guarded || recordedLabels.includes(label))) {
           const port = ports[0];
           const send = port.postMessage.bind(port);
@@ -274,14 +283,6 @@ function observeStoryWorker({
                 state.errors.push(error.message);
                 send({ error: { name: "Error", message: error.message } });
               });
-          };
-        } else if (replyDelayMs && !replay && guarded) {
-          const port = ports[0];
-          const send = port.postMessage.bind(port);
-          port.postMessage = (message, ...transfer) => {
-            if (message.type !== "MOCK_RESPONSE") return send(message, ...transfer);
-
-            setTimeout(() => send(message, ...transfer), replyDelayMs);
           };
         }
         state.pending.set(payload.id, reply);
@@ -661,8 +662,7 @@ export async function installFixtures(
       if (recording && !requiredByKey.has(key) && !records[key]?.[index]) {
         const livePost =
           !story && method === "POST" && livePostPaths.has(url.pathname);
-        const liveGet =
-          method === "GET" && (routeData || mayForward(method, url));
+        const liveGet = method === "GET" && mayForward(method, url);
         if (!(livePost || liveGet)) {
           return await blocked(
             route,

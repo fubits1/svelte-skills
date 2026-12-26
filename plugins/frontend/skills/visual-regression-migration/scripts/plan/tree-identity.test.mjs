@@ -8,7 +8,7 @@
   const { digest } = await import("../shared/evidence.mjs");
   const { identifyTree } = await import("./tree-identity.mjs");
 
-  function baseWithChange(t, file, baseBytes = Buffer.from([0, 255, 10])) {
+  function baseWithChange(t, file, baseBytes = Buffer.from([0, 255, 10]), tag = "H") {
     const project = process.cwd();
     const base = path.join(project, "virtual-base");
     const manifest = path.join(project, "virtual-overrides.json");
@@ -64,6 +64,7 @@
               : "",
           );
         case "ls-files":
+          if (flags.includes("-v")) return Buffer.from(tag + " " + file + "\0");
           return Buffer.from(flags.includes("--others") ? "" : file + "\0");
         default:
           assert.fail("Unexpected git operation " + operation);
@@ -87,6 +88,13 @@
   const revisionBytes = Buffer.from("original story");
   const overrideCommit = "1".repeat(40);
   const committedBytes = Buffer.from("committed override");
+
+  for (const tag of ["h", "S", "s"]) {
+    test("selected inputs cannot hide changes with index flag " + tag, (t) => {
+      const { identify } = baseWithChange(t, "src/Card.svelte", revisionBytes, tag);
+      assert.throws(identify, /assume-unchanged|skip-worktree/);
+    });
+  }
 
   test("owner ruling supplies base story bytes alongside a candidate modification", (t) => {
     const file = "src/Cards.stories.svelte";

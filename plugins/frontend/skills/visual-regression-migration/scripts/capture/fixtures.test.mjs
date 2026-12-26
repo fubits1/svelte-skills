@@ -393,10 +393,16 @@
           resourceType: () => "fetch",
         }),
         fulfill() {},
-        abort() {},
+        async abort() {},
       });
     return { send, verify };
   }
+
+  test("the scheduled page data request still requires live-read permission", async () => {
+    const { send, verify } = await seededMap({}, true, "/page/__data.json");
+    await send();
+    assert.throws(verify, /Undeclared live read: GET \/page\/__data.json/);
+  });
 
   test("unflagged seed count mismatch still fails verification", async () => {
     const { send, verify } = await seededMap({ [key]: [answer, answer] });

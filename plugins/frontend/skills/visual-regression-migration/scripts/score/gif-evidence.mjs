@@ -107,9 +107,7 @@ async function installStill(img, { png, width, height, source }) {
   }
   const still = new Image();
   still.src = png;
-  await still.decode().catch((cause) => {
-    throw Error("Cannot decode GIF still. Check whether CSP img-src allows data: images.", { cause });
-  });
+  await still.decode();
   const content = 'url("' + png + '")';
   const hadStyle = img.hasAttribute("style");
   const old = img.style.getPropertyValue("content");

@@ -64,7 +64,7 @@ function animatedGif(secondIndex, delay, loop) {
   const bytes = animatedGif(1, 5, 0);
   const still = await sharp(bytes).png().toBuffer();
 
-  async function shoot(name, movesOnAttempt, decode = async () => {}) {
+  async function shoot(name, movesOnAttempt) {
     const source = "https://capture.invalid/loader";
     const metadata = await sharp(bytes).metadata();
     const img = {
@@ -99,7 +99,7 @@ function animatedGif(secondIndex, delay, loop) {
         const state = await runInNewContext("(" + fn + ")(img, input)", {
           img: this.img,
           input,
-          Image: class { decode = decode; },
+          Image: class { async decode() {} },
           getComputedStyle: () => ({ content: this.img.style.content || "normal" }),
         });
         return { evaluate: (callback) => callback(state), dispose() {} };
@@ -157,11 +157,6 @@ function animatedGif(secondIndex, delay, loop) {
     await run.stable();
     assert.equal(run.attempts(), 4);
     assert.equal(run.records.overlay.gifPins.length, 1);
-  });
-
-  test("a blocked replacement identifies the GIF still", async () => {
-    const run = await shoot("main", 0, async () => { throw Error("EncodingError"); });
-    await assert.rejects(run.stable(), /GIF still.*img-src/);
   });
 
   test("a sampled viewport retries when the first of two GIFs disappears", async () => {

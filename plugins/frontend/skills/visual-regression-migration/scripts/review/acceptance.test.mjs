@@ -481,6 +481,9 @@ test("one differing pixel fails with its count visible", () => {
   assert.equal(stats.passed, 0);
   assert.equal(stats.scopeCovered, 0);
   assert.equal(stats.categories.sample, "within threshold, 1 px");
+  const allowed = counts({ ...report, threshold: 99.9 }, {});
+  assert.equal(allowed.passed, 1);
+  assert.equal(allowed.uiFail, 1);
 });
 
 test("Blank final recovery binds the reviewed initial phase", () => {

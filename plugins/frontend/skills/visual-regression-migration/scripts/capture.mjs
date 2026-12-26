@@ -500,7 +500,7 @@ async function capturePhase(
       }
     }
     const widthCheck = checkPngWidth(png, viewportWidth, contentWidth, clip);
-    const fixtureHash = await verify(page);
+    const fixtureHash = await boundedCleanup("fixture verification", verify(page));
     if (needsBuild) {
       const binding = readJson(
         path.join(run, "..", "approved-storybook-build.json"),

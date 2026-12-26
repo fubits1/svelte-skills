@@ -1,5 +1,5 @@
 import { errorLine, protectCli, redactData } from "./shared/redaction.mjs";
-import { applyReviewResults, reviewPictures } from "./review/review-result.mjs";
+import { reviewPictures } from "./review/review-result.mjs";
 import { acceptedFile, acceptedPairs, counts, reportedAttachments } from "./review/coverage.mjs";
 import assert from "node:assert/strict";
 import {
@@ -48,32 +48,31 @@ function rate(label, now, total, previous, previousTotal) {
   return `|${label}|${now}/${total} (${percent.toFixed(2)}%)|${change}|`;
 }
 
+function revision(file) {
+  const stat = statSync(file, { bigint: true, throwIfNoEntry: false });
+  return stat ? [stat.ino, stat.mtimeNs, stat.ctimeNs, stat.size].join("/") : "missing";
+}
+
 if (import.meta.main) {
   let previous =
     previousFile && existsSync(previousFile) ? read(previousFile) : undefined;
   let stamp;
+  let reportStamp;
+  let report;
   let evidenceFiles = [];
   let lastError;
   for (;;) {
     try {
-      const watched = [reportFile];
-      const decisions = acceptedFile();
-      if (existsSync(decisions)) watched.push(decisions);
-
-      const revision = [...watched, ...evidenceFiles]
-        .map((file) => {
-          const stat = statSync(file, { bigint: true, throwIfNoEntry: false });
-          if (!stat) return file + "/missing";
-
-          return [stat.ino, stat.mtimeNs, stat.ctimeNs, stat.size].join("/");
-        })
-        .join("|");
-      if (stamp !== revision) {
-        const report = read(reportFile);
-        const accepted = acceptedPairs(report);
+      const current = revision(reportFile);
+      if (current !== reportStamp) {
+        report = read(reportFile);
         evidenceFiles = report.pairs.flatMap(getBindingFiles);
+        reportStamp = current;
+      }
+      const nextStamp = [current, revision(acceptedFile()), ...evidenceFiles.map(revision)].join("|");
+      if (stamp !== nextStamp) {
+        const accepted = acceptedPairs(report);
         const now = counts(report, accepted);
-        applyReviewResults(report, now.categories);
         console.log(
           [
             "|Proof|Now|Change|",
@@ -105,7 +104,7 @@ if (import.meta.main) {
           renameSync(next, previousFile);
         }
         previous = now;
-        stamp = revision;
+        stamp = nextStamp;
       }
       lastError = undefined;
     } catch (error) {

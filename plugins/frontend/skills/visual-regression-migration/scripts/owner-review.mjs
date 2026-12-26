@@ -7,7 +7,7 @@ import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "nod
 import { acceptedFile, attachmentsVerified } from "./review/coverage.mjs";
 import { reviewPassed } from "./review/review-result.mjs";
 import { bindingFor, reviewCategories, sameBinding } from "./review/acceptance.mjs";
-import { digest } from "./shared/evidence.mjs";
+import { digest, readJson } from "./shared/evidence.mjs";
 import { DatabaseSync } from "node:sqlite";
 import { resolve } from "node:path";
 
@@ -20,12 +20,12 @@ const session = "/" + randomUUID() + "/";
 const port = Number(process.argv[2] ?? 23400);
 
 const readReport = () =>
-  redactData(JSON.parse(readFileSync(reportPath, "utf8")));
+  redactData(readJson(reportPath));
 const images = new Map();
 
 const loadAccepted = () =>
   existsSync(acceptedPath)
-    ? JSON.parse(readFileSync(acceptedPath, "utf8"))
+    ? readJson(acceptedPath)
     : {};
 function saveDecision(key, binding, on) {
   // SQLite releases the writer lock even if the process dies before the rename.

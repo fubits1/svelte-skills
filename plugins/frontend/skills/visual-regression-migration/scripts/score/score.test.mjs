@@ -1,9 +1,38 @@
-{
-  const { default: assert } = await import("node:assert/strict");
-  const { default: test } = await import("node:test");
-  const { storyTargetSizeProblem, symmetricCaptureProblem } =
-    await import("../score.mjs");
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { registerHooks } from "node:module";
+import { join } from "node:path";
+import test from "node:test";
+import { runInNewContext } from "node:vm";
+import {
+  finiteAnimationsRunning,
+  routePaint,
+  settleFiniteAnimations,
+  stableMapPaint,
+  viewportShotOptions,
+} from "../capture/capture-page.mjs";
+import {
+  indexCaptures,
+  isPixelFailure,
+  pinnedPixelProblem,
+  readJson,
+  score,
+  storyTargetSizeProblem,
+  symmetricCaptureProblem,
+} from "../score.mjs";
+import { captureInputsHash, captureStem, digest } from "../shared/evidence.mjs";
+import { resolveScssParser } from "../shared/style-helpers.mjs";
+import { acceptablePairNotes } from "./capture-notes.mjs";
+import { compareImages, sharp } from "./pixels.mjs";
 
+function createWorkspace(t) {
+  const directory = mkdtempSync(join(import.meta.dirname, "probe-"));
+  t.after(() => rmSync(directory, { recursive: true }));
+  return directory;
+}
+
+{
   // A centred story root: when its height shrinks by 4px the root moves down by 2px and the tight crop follows.
   const side = (origin, rect) => ({
     shotGeometry: {
@@ -88,10 +117,6 @@
 }
 
 {
-  const { default: assert } = await import("node:assert/strict");
-  const { default: test } = await import("node:test");
-  const scorer = await import("../score.mjs");
-
   const record = (origin, rewrites = []) => ({
     shotGeometry: {
       main: { innerHeight: 1420, unroundedDocumentOrigin: origin },
@@ -111,12 +136,12 @@
       [5.501, 20],
     ]) {
       assert.match(
-        scorer.symmetricCaptureProblem(base, record({ x, y })),
+        symmetricCaptureProblem(base, record({ x, y })),
         /origin/i,
       );
     }
     assert.equal(
-      scorer.symmetricCaptureProblem(base, record({ x: 5.5, y: 20.5 })),
+      symmetricCaptureProblem(base, record({ x: 5.5, y: 20.5 })),
       undefined,
     );
   });
@@ -131,7 +156,7 @@
         newValue: "auto",
       };
       assert.match(
-        scorer.symmetricCaptureProblem(
+        symmetricCaptureProblem(
           record(origin),
           record(origin, [rewrite]),
         ),
@@ -142,11 +167,6 @@
 }
 
 {
-  const { default: assert } = await import("node:assert/strict");
-  const { default: test } = await import("node:test");
-  const score = await import("../score.mjs");
-  const { sharp } = await import("./pixels.mjs");
-
   test("only changed pixels inside a painted GIF rectangle implicate the pin", async () => {
     const geometry = {
       clipSpace: "document",
@@ -168,7 +188,7 @@
     };
     const base = await side([]);
     assert.equal(
-      await score.pinnedPixelProblem(
+      await pinnedPixelProblem(
         base,
         await side([
           [0, 0],
@@ -178,12 +198,12 @@
       undefined,
     );
     assert.match(
-      await score.pinnedPixelProblem(base, await side([[1, 1]])),
+      await pinnedPixelProblem(base, await side([[1, 1]])),
       /Pinned GIF/,
     );
     const shifted = { ...geometry, clip: { x: 9, y: 7 } };
     assert.match(
-      await score.pinnedPixelProblem(base, await side([[0, 0]], shifted)),
+      await pinnedPixelProblem(base, await side([[0, 0]], shifted)),
       /Pinned GIF/,
     );
   });
@@ -207,7 +227,7 @@
         },
       });
       assert.equal(
-        await score.pinnedPixelProblem(await make(0), await make(1), name),
+        await pinnedPixelProblem(await make(0), await make(1), name),
         "Pinned GIF capture pixels differ",
       );
     }
@@ -215,29 +235,13 @@
 }
 
 {
-  const { default: assert } = await import("node:assert/strict");
-  const { resolveScssParser } = await import("../shared/style-helpers.mjs");
-  const { spawnSync } = await import("node:child_process");
-  const { mkdtempSync, readFileSync, rmSync, writeFileSync } =
-    await import("node:fs");
-  const { join } = await import("node:path");
-  const { test } = await import("node:test");
-  const evidence = await import("../shared/evidence.mjs");
-  const { indexCaptures } = await import("../score.mjs");
-
   const entryId = "story-src-lib-example-stories-pop";
   const storyId = "example-pop--ünïcode";
   const file = "src/lib/example/stories/Pop.stories.svelte";
   const widths = [968, 1920];
 
-  function workspace(t) {
-    const directory = mkdtempSync(join(import.meta.dirname, "probe-"));
-    t.after(() => rmSync(directory, { recursive: true }));
-    return directory;
-  }
-
   test("indexed non-ASCII export keys survive planning, capture filenames and score indexing", (t) => {
-    const folder = workspace(t);
+    const folder = createWorkspace(t);
     const manifest = join(folder, "manifest.json");
     const index = join(folder, "index.json");
     const plan = join(folder, "plan.json");
@@ -303,18 +307,18 @@
         storyId,
       );
       assert.equal(
-        evidence.captureStem(row.key, "final") + ".png",
+        captureStem(row.key, "final") + ".png",
         keys[i] + ".png",
       );
       assert.equal(
-        evidence.captureStem(row.key, "initial") + ".json",
+        captureStem(row.key, "initial") + ".json",
         keys[i] + ".initial.json",
       );
     }
   });
 
   test("score selection rejects dots and path separators in case keys", (t) => {
-    const folder = workspace(t);
+    const folder = createWorkspace(t);
     for (const separator of [".", "/", "\\"]) {
       for (const id of [storyId, "example-pop--default"]) {
         const key = entryId + "--" + id + separator + "x--968--screen";
@@ -329,12 +333,7 @@
 }
 
 {
-  const { default: assert } = await import("node:assert/strict");
-  const { registerHooks } = await import("node:module");
-  const { test } = await import("node:test");
-
-  test("the negative control only accepts failures caused by altered pixels", async () => {
-    const { isPixelFailure } = await import("../score.mjs");
+  test("the negative control only accepts failures caused by altered pixels", () => {
     const pair = { passed: false, differing: 1 };
     assert.ok(isPixelFailure(pair));
     for (const reason of [
@@ -399,21 +398,6 @@
 }
 
 {
-  const { default: assert } = await import("node:assert/strict");
-  const { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } =
-    await import("node:fs");
-  const { default: path } = await import("node:path");
-  const { default: test } = await import("node:test");
-  const { runInNewContext } = await import("node:vm");
-  const { digest } = await import("../shared/evidence.mjs");
-  const { compareImages, sharp } = await import("./pixels.mjs");
-
-  function workspace(t) {
-    const directory = mkdtempSync(path.join(import.meta.dirname, "probe-"));
-    t.after(() => rmSync(directory, { recursive: true }));
-    return directory;
-  }
-
   const white = (width = 4, height = 2) =>
     sharp({ create: { width, height, channels: 4, background: "white" } });
   const dot = (bytes, left, top, background, size = 1) =>
@@ -446,7 +430,7 @@
   };
 
   async function compareMarkViewports(t, candidateMark) {
-    const folder = workspace(t);
+    const folder = createWorkspace(t);
     const { innerWidth, innerHeight } = markRecord.shotGeometry.viewport;
     const empty = await white(innerWidth, innerHeight).png().toBuffer();
     const painted = (left, top) => dot(empty, left, top, "black", 16);
@@ -459,7 +443,7 @@
     return compareImages(
       "base",
       "candidate",
-      path.join(folder, "diff.png"),
+      join(folder, "diff.png"),
       base,
       candidate,
       undefined,
@@ -508,7 +492,7 @@
   };
 
   async function compareCardViewports(t, records) {
-    const folder = workspace(t);
+    const folder = createWorkspace(t);
     const { innerWidth, innerHeight } = cardRecord.shotGeometry.viewport;
     const empty = await white(innerWidth, innerHeight).png().toBuffer();
     const base = await dot(empty, 875, 436, "black", 32);
@@ -516,7 +500,7 @@
     return compareImages(
       "base",
       "candidate",
-      path.join(folder, "diff.png"),
+      join(folder, "diff.png"),
       base,
       candidate,
       undefined,
@@ -536,17 +520,17 @@
   });
 
   test("compareImages leaves ignored rectangles out of the differing count and still counts pixels outside", async (t) => {
-    const folder = workspace(t);
+    const folder = createWorkspace(t);
     const base = await white().png().toBuffer();
-    const left = path.join(folder, "left.png");
-    const right = path.join(folder, "right.png");
+    const left = join(folder, "left.png");
+    const right = join(folder, "right.png");
     writeFileSync(left, base);
     writeFileSync(right, await dot(base, 0, 0, "blue"));
     const ignore = [{ x: 0, y: 0, width: 2, height: 2 }];
     const ignored = await compareImages(
       left,
       right,
-      path.join(folder, "a.png"),
+      join(folder, "a.png"),
       undefined,
       undefined,
       undefined,
@@ -561,20 +545,19 @@
     const outside = await compareImages(
       left,
       right,
-      path.join(folder, "b.png"),
+      join(folder, "b.png"),
       undefined,
       undefined,
       undefined,
       ignore,
     );
     assert.equal(outside.differing, 1);
-    const plain = await compareImages(left, right, path.join(folder, "c.png"));
+    const plain = await compareImages(left, right, join(folder, "c.png"));
     assert.equal(plain.differing, 2);
   });
 
   test("the viewport companion of a Storybook panel capture ignores the manager sidebar column", async (t) => {
-    const { score, readJson } = await import("../score.mjs");
-    const folder = workspace(t);
+    const folder = createWorkspace(t);
     const save = (file, value) => writeFileSync(file, JSON.stringify(value));
     const entry = {
       key: "first",
@@ -603,7 +586,7 @@
       .png()
       .toBuffer();
     function capture(name, kind, revision) {
-      const directory = path.join(folder, name);
+      const directory = join(folder, name);
       mkdirSync(directory);
       const tree = {
         kind,
@@ -621,12 +604,12 @@
         ];
       }
       const treeHash = digest(JSON.stringify(tree));
-      save(path.join(directory, "tree.json"), tree);
-      save(path.join(directory, "run.json"), { treeHash });
-      save(path.join(directory, "selected.json"), [entry.key]);
-      writeFileSync(path.join(directory, entry.key + ".png"), png);
-      writeFileSync(path.join(directory, entry.key + ".viewport.png"), png);
-      save(path.join(directory, entry.key + ".json"), {
+      save(join(directory, "tree.json"), tree);
+      save(join(directory, "run.json"), { treeHash });
+      save(join(directory, "selected.json"), [entry.key]);
+      writeFileSync(join(directory, entry.key + ".png"), png);
+      writeFileSync(join(directory, entry.key + ".viewport.png"), png);
+      save(join(directory, entry.key + ".json"), {
         ok: true,
         key: entry.key,
         mode: "replay",
@@ -659,13 +642,13 @@
     const right = capture("candidate", "candidate", "3");
     t.mock.property(process, "env", {
       ...process.env,
-      VRT_BASE_IDENTITY: path.join(left, "tree.json"),
-      VRT_CANDIDATE_IDENTITY: path.join(right, "tree.json"),
+      VRT_BASE_IDENTITY: join(left, "tree.json"),
+      VRT_CANDIDATE_IDENTITY: join(right, "tree.json"),
     });
-    const sidecar = path.join(right, entry.key + ".json");
+    const sidecar = join(right, entry.key + ".json");
     const record = readJson(sidecar);
     async function compare(name, bytes, observations) {
-      writeFileSync(path.join(right, entry.key + ".viewport.png"), bytes);
+      writeFileSync(join(right, entry.key + ".viewport.png"), bytes);
       save(sidecar, {
         ...record,
         ownerEvidence: { ...record.ownerEvidence, ...observations, viewportHash: digest(bytes) },
@@ -676,7 +659,7 @@
           [target],
           [left],
           [right],
-          path.join(folder, name),
+          join(folder, name),
           1,
           false,
           false,
@@ -699,11 +682,11 @@
     delete plain.storyPanel;
     const caseHash = digest(JSON.stringify(plain));
     for (const directory of [left, right]) {
-      const file = path.join(directory, entry.key + ".json");
+      const file = join(directory, entry.key + ".json");
       save(file, { ...readJson(file), caseHash });
     }
     writeFileSync(
-      path.join(right, entry.key + ".viewport.png"),
+      join(right, entry.key + ".viewport.png"),
       await dot(png, 0, 1, "blue"),
     );
     save(sidecar, {
@@ -719,7 +702,7 @@
         [target],
         [left],
         [right],
-        path.join(folder, "plain"),
+        join(folder, "plain"),
         1,
         false,
         false,
@@ -734,11 +717,6 @@
   });
 
   test("the viewport companion hides the caret and waits for finite animations before the shot", async () => {
-    const {
-      viewportShotOptions,
-      finiteAnimationsRunning,
-      settleFiniteAnimations,
-    } = await import("../capture/capture-page.mjs");
     assert.deepEqual(viewportShotOptions("a/b.png"), {
       path: "a/b.viewport.png",
       animations: "disabled",
@@ -785,7 +763,7 @@
       ),
     );
     const source = readFileSync(
-      path.join(import.meta.dirname, "../capture/capture-page.mjs"),
+      join(import.meta.dirname, "../capture/capture-page.mjs"),
       "utf8",
     );
     const block = source.slice(
@@ -801,8 +779,6 @@
   });
 
   test("an infinite animation lets the viewport paint settle only with animations disabled", async () => {
-    const { viewportShotOptions, routePaint } =
-      await import("../capture/capture-page.mjs");
     const frames = [
       await white().png().toBuffer(),
       await dot(await white().png().toBuffer(), 1, 1, "red"),
@@ -825,12 +801,6 @@
 }
 
 {
-  const { default: assert } = await import("node:assert/strict");
-  const { test } = await import("node:test");
-  const capture = await import("../capture/capture-page.mjs");
-  const { sharp } = await import("./pixels.mjs");
-  const { symmetricCaptureProblem } = await import("../score.mjs");
-
   test("a moving map must reach a repeatable paint before capture accepts it", async () => {
     const frames = await Promise.all(
       [0, 1, 2, 2, 2].map((value) =>
@@ -844,7 +814,7 @@
     const expected = frames.at(-1);
     const take = async () => frames.shift();
     assert.deepEqual(
-      await capture.stableMapPaint(take, async () => {}),
+      await stableMapPaint(take, async () => {}),
       expected,
     );
     assert.equal(frames.length, 0);
@@ -872,11 +842,6 @@
 }
 
 {
-  const { default: assert } = await import("node:assert/strict");
-  const { default: test } = await import("node:test");
-  const { acceptablePairNotes } = await import("./capture-notes.mjs");
-  const { captureInputsHash } = await import("../shared/evidence.mjs");
-
   const autocomplete = {
     kind: "failed-api-request",
     detail: "GET fetch /api/items/autocomplete/query",

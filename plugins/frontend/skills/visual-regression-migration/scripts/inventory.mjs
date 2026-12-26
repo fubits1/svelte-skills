@@ -12,6 +12,7 @@ import {
 import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { readJson } from "./shared/evidence.mjs";
 import { identifyTree } from "./plan/tree-identity.mjs";
 
 const args = process.argv.slice(2);
@@ -23,7 +24,6 @@ const changeKind = /^[AMDT]$|^R\d+$/;
 const sharedInput =
   /(?:\.(?:css|s[ac]ss|less|styl|pcss|postcss)|(?:^|\/)(?:package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|(?:svelte|vite|postcss|tailwind)\.config\.[^/]+))$/i;
 const comparePaths = (left, right) => left.localeCompare(right, "en");
-const json = (file) => JSON.parse(readFileSync(file, "utf8"));
 const save = (file, value) => writeDiagnostic(file, value, { flag: "wx" });
 const git = (tree, ...flags) =>
   execFileSync("git", ["--no-optional-locks", "-C", tree, ...flags], {
@@ -39,7 +39,7 @@ function splitPaths(output) {
 function approvedFiles(tree) {
   if (!process.env.VRT_BASE_OVERRIDES) return [];
   const files = [];
-  for (const entry of json(process.env.VRT_BASE_OVERRIDES)) {
+  for (const entry of readJson(process.env.VRT_BASE_OVERRIDES)) {
     if (entry.source !== "candidate-worktree" || entry.deleted || entry.modified) continue;
     const file = entry.path;
     assert(!path.isAbsolute(file) && !file.split("/").includes(".."), "Expected a project path");
@@ -360,10 +360,10 @@ if (import.meta.main && args[0] === "--scopes") {
       revision,
       identity.baseOverrides ?? [],
       tree,
-      json(before),
-      json(after),
-      impacts ? json(impacts) : {},
-      exclusions ? json(exclusions) : {},
+      readJson(before),
+      readJson(after),
+      impacts ? readJson(impacts) : {},
+      exclusions ? readJson(exclusions) : {},
     ),
   );
 }

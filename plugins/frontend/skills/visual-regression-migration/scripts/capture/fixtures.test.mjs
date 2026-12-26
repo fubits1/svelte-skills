@@ -263,36 +263,15 @@
 
   test("app replay waits for a late repeat", async (t) => {
     let now = 0;
-    let intercept;
     t.mock.method(Date, "now", () => now);
-    const verify = await installFixtures(
-      {
-        route: (_, handler) => {
-          intercept = handler;
-        },
-      },
-      origin,
-      ["/api/"],
-      [],
-      () => false,
-      false,
-      { [key]: [answer, answer] },
-      "/page",
-    );
-    const send = () =>
-      intercept({
-        request: () => ({
-          url: () => origin + path,
-          method: () => "GET",
-          postDataBuffer: () => null,
-          resourceType: () => "fetch",
-        }),
-        fulfill() {},
-      });
+    const { send, verify } = await createSeededMap({ [key]: [answer, answer] });
     t.mock.method(globalThis, "setTimeout", (resolve, delay) => {
       now += delay;
-      if (now === 1000) send().then(resolve);
-      else resolve();
+      if (now === 1000) {
+        send().then(resolve);
+      } else {
+        resolve();
+      }
     });
     await send();
     await verify.waitForIdle();
@@ -302,13 +281,17 @@
     assert.equal(now, 1300);
   });
 
-  test("reports every missing count at the map replay deadline", async (t) => {
+  function mockReplayClock(context) {
     let now = 0;
-    t.mock.method(Date, "now", () => now);
-    t.mock.method(globalThis, "setTimeout", (resolve, delay) => {
+    context.mock.method(Date, "now", () => now);
+    context.mock.method(globalThis, "setTimeout", (resolve, delay) => {
       now += delay;
       resolve();
     });
+  }
+
+  test("reports every missing count at the map replay deadline", async (t) => {
+    mockReplayClock(t);
     const verify = await installFixtures(
       { routeWebSocket() {}, route() {} },
       origin,
@@ -323,52 +306,29 @@
       verify.waitForIdle({ recordedCounts: true }),
       /abc 0\/2, def 0\/1/,
     );
-    assert.equal(now, 30000);
+    assert.equal(Date.now(), 30000);
   });
 
   test("count-aware settle accepts one identical notification poll", async (t) => {
-    let now = 0;
-    let intercept;
-    const poll = "/api/notifications";
-    const pollKey = digest(JSON.stringify(["GET", poll, digest("")]));
-    t.mock.method(Date, "now", () => now);
-    t.mock.method(globalThis, "setTimeout", (resolve, delay) => {
-      now += delay;
-      resolve();
-    });
-    const verify = await installFixtures(
-      {
-        route: (_, handler) => {
-          intercept = handler;
-        },
-      },
-      origin,
-      ["/api/"],
-      [],
-      () => false,
-      false,
+    const pathname = "/api/notifications";
+    const pollKey = digest(JSON.stringify(["GET", pathname, digest("")]));
+    mockReplayClock(t);
+    const { send, verify } = await createSeededMap(
       { [pollKey]: [answer, answer] },
-      "/page",
-      false,
-      { repeatableGetPath: poll },
+      { pathname, repeatableGetPath: pathname },
     );
-    await intercept({
-      request: () => ({
-        url: () => origin + poll,
-        method: () => "GET",
-        postDataBuffer: () => null,
-        resourceType: () => "fetch",
-      }),
-      fulfill() {},
-    });
+    await send();
     await verify.waitForIdle({ recordedCounts: true });
     verify();
-    assert.equal(now, 300);
+    assert.equal(Date.now(), 300);
   });
 
   const optional = { ...answer, optional: true };
 
-  async function seededMap(records, recording = false, pathname = path) {
+  async function createSeededMap(
+    records,
+    { recording = false, pathname = path, repeatableGetPath } = {},
+  ) {
     let intercept;
     const verify = await installFixtures(
       {
@@ -383,6 +343,8 @@
       recording,
       records,
       "/page",
+      false,
+      { repeatableGetPath },
     );
     const send = () =>
       intercept({
@@ -399,13 +361,16 @@
   }
 
   test("the scheduled page data request still requires live-read permission", async () => {
-    const { send, verify } = await seededMap({}, true, "/page/__data.json");
+    const { send, verify } = await createSeededMap({}, {
+      recording: true,
+      pathname: "/page/__data.json",
+    });
     await send();
     assert.throws(verify, /Undeclared live read: GET \/page\/__data.json/);
   });
 
   test("unflagged seed count mismatch still fails verification", async () => {
-    const { send, verify } = await seededMap({ [key]: [answer, answer] });
+    const { send, verify } = await createSeededMap({ [key]: [answer, answer] });
     await send();
     assert.throws(
       verify,
@@ -417,32 +382,32 @@
     const records = {
       [key]: [{ ...optional, headers: { "set-cookie": "private" } }],
     };
-    const recording = await seededMap(records, true);
+    const recording = await createSeededMap(records, { recording: true });
     recording.verify();
     assert.deepEqual(records[key], [optional]);
-    const unused = await seededMap(records);
+    const unused = await createSeededMap(records);
     unused.verify();
-    const used = await seededMap(records);
+    const used = await createSeededMap(records);
     await used.send();
     used.verify();
   });
 
   test("an optional answer cannot hide a later required answer", async () => {
     await assert.rejects(
-      seededMap({ [key]: [optional, answer] }),
+      createSeededMap({ [key]: [optional, answer] }),
       /optional.*required/i,
     );
   });
 
   test("mixed seed enforces its required count and retains the optional tail", async () => {
     const records = { [key]: [answer, answer, optional] };
-    const recording = await seededMap(records, true);
+    const recording = await createSeededMap(records, { recording: true });
     await recording.send();
     assert.throws(recording.verify, /expected 2 to 3/);
     await recording.send();
     recording.verify();
     assert.equal(records[key].length, 3);
-    const replay = await seededMap(records);
+    const replay = await createSeededMap(records);
     await replay.send();
     assert.throws(replay.verify, /expected 2 to 3/);
     await replay.send();
@@ -454,13 +419,8 @@
   });
 
   test("count-aware settle waits only for non-optional seed answers", async (t) => {
-    let now = 0;
-    t.mock.method(Date, "now", () => now);
-    t.mock.method(globalThis, "setTimeout", (resolve, delay) => {
-      now += delay;
-      resolve();
-    });
-    const { send, verify } = await seededMap({
+    mockReplayClock(t);
+    const { send, verify } = await createSeededMap({
       [key]: [answer, optional],
       unused: [optional],
     });
@@ -476,10 +436,9 @@
   test("optional notification seeds respect zero and the upper bound", async () => {
     const pathname = "/api/notifications";
     const pollKey = digest(JSON.stringify(["GET", pathname, digest("")]));
-    const { send, verify } = await seededMap(
+    const { send, verify } = await createSeededMap(
       { [pollKey]: [optional] },
-      false,
-      pathname,
+      { pathname },
     );
     verify();
     await send();

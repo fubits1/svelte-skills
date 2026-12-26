@@ -1,6 +1,6 @@
 import { containsCredential, protectCli, redactText, writeDiagnostic } from "./shared/redaction.mjs";
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { sanitize, storyNameFromExport } from "storybook/internal/csf";
 
 import {
@@ -11,6 +11,7 @@ import {
 
 import {
   caseKey,
+  readJson,
   requiresAccessProof,
   validAccessIntent,
 } from "./shared/evidence.mjs";
@@ -25,10 +26,9 @@ assert(
 const relativePrefix = /^\.\//;
 const identifier = /^[a-z0-9][a-z0-9-]*$/;
 const planOrigin = "http://localhost";
-const read = (file) => JSON.parse(readFileSync(file, "utf8"));
-const manifest = read(manifestFile);
+const manifest = readJson(manifestFile);
 const indexedStories = indexFiles.flatMap((file) =>
-  Object.values(read(file).entries),
+  Object.values(readJson(file).entries),
 );
 const cases = [];
 const ids = new Set();

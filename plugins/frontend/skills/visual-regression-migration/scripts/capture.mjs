@@ -30,6 +30,7 @@ import {
   installStoryPayload,
   pendingStoryRequests,
   entryMapStyle,
+  withDeadline,
 } from "./capture/capture-page.mjs";
 import {
   captureInputsHash,
@@ -282,26 +283,8 @@ const captureHarness = () =>
 const harness = captureHarness();
 const records = [];
 const cleanupTimeout = 10000;
-async function boundedCleanup(operation, pending) {
-  let timer;
-  try {
-    return await Promise.race([
-      pending,
-      new Promise((_, reject) => {
-        timer = setTimeout(
-          () =>
-            reject(
-              new Error(
-                operation + " timed out after " + cleanupTimeout + "ms",
-              ),
-            ),
-          cleanupTimeout,
-        );
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
+function boundedCleanup(operation, pending) {
+  return withDeadline(pending, operation, cleanupTimeout);
 }
 
 async function capturePhase(

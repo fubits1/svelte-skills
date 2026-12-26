@@ -1313,12 +1313,23 @@
       }
       return directory;
     }
+
+    function createCapturePair(prefix, entries) {
+      return [
+        capture(prefix + "base", "base", "1", entries),
+        capture(prefix + "candidate", "candidate", "3", entries),
+      ];
+    }
+
+    function scoreCaptures(name, entries, [left, right], threshold) {
+      return score(entries, [target], [left], [right], path.join(folder, name), threshold);
+    }
+
     await t.test(
       "a mandatory native pixel fails even with identical main PNGs",
       async (t) => {
         const [entry] = plan;
-        const left = capture("native-base", "base", "1", [entry]);
-        const right = capture("native-candidate", "candidate", "3", [entry]);
+        const [left, right] = createCapturePair("native-", [entry]);
         const sidecar = path.join(right, entry.key + ".json");
         const native = path.join(right, entry.key + ".viewport.png");
         const record = readJson(sidecar);
@@ -1420,10 +1431,7 @@
       async () => {
         const { captureInputsHash } = await import("./shared/evidence.mjs");
         const [entry] = plan;
-        const left = capture("paired-note-base", "base", "1", [entry]);
-        const right = capture("paired-note-candidate", "candidate", "3", [
-          entry,
-        ]);
+        const [left, right] = createCapturePair("paired-note-", [entry]);
         const inputs = {
           setupHash: digest("setup"),
           fixtureHash: digest("fixtures"),
@@ -1445,15 +1453,7 @@
           });
         }
         const check = async (name) =>
-          (
-            await score(
-              [entry],
-              [target],
-              [left],
-              [right],
-              path.join(folder, name),
-            )
-          ).pairs[0];
+          (await scoreCaptures(name, [entry], [left, right])).pairs[0];
         assert.equal((await check("exact-with-notes")).passed, true);
         const sidecar = path.join(right, entry.key + ".json");
         const record = readJson(sidecar);
@@ -1471,13 +1471,7 @@
             readFileSync(path.join(right, file)),
           );
         }
-        const missingReport = await score(
-          [entry],
-          [target],
-          [left],
-          [missing],
-          path.join(folder, "missing-with-notes"),
-        );
+        const missingReport = await scoreCaptures("missing-with-notes", [entry], [left, missing]);
         assert.equal(missingReport.pairs[0].passed, false);
         assert.match(missingReport.pairs[0].reason, /ENOENT.*\.viewport\.png/);
         for (const [name, bytes] of [
@@ -1517,9 +1511,7 @@
     ])
       await t.test("scored pair rejects candidate-only " + name, async () => {
         const entry = { key: "owner-control", width: 64, ...fields };
-        const captures = ["base", "candidate"].map((side, i) =>
-          capture(name + side, side, i ? "3" : "1", [entry]),
-        );
+        const captures = createCapturePair(name, [entry]);
         const bytes = Buffer.alloc(64 * 64 * 4, 255);
         for (let offset = 0; offset < bytes.length / 2; offset += 4)
           bytes[offset] = 64;
@@ -1554,24 +1546,14 @@
             widthCheck: { pngWidth: 64, viewportWidth: 64 },
           });
         }
-        const pair = (
-          await score(
-            [entry],
-            [target],
-            [captures[0]],
-            [captures[1]],
-            path.join(folder, name + "score"),
-            100,
-          )
-        ).pairs[0];
+        const pair = (await scoreCaptures(name + "score", [entry], captures)).pairs[0];
         assert.equal(pair.passed, false);
         assert.equal(pair.reason, "Owner witnesses differ");
         assert.equal(pair.differing, 0);
 
         const candidate = path.join(captures[1], entry.key + ".json");
         save(candidate, { ...readJson(candidate), state: "loading" });
-        const mismatch = await score([entry], [target], [captures[0]], [captures[1]],
-          path.join(folder, name + "-state"), 100);
+        const mismatch = await scoreCaptures(name + "-state", [entry], captures);
         assert.equal(mismatch.pairs[0].reason, "Different or unknown target state");
       });
     await t.test(
@@ -1584,9 +1566,7 @@
           supplementOf: "parent",
         };
         const entries = [parent, crop];
-        const [left, right] = ["base", "candidate"].map((side, i) =>
-          capture("evidence-" + side, side, i ? "3" : "1", entries),
-        );
+        const [left, right] = createCapturePair("evidence-", entries);
         const problems = [
           {
             kind: "failed-api-request",
@@ -1619,14 +1599,7 @@
             },
           });
         }
-        const report = await score(
-          entries,
-          [target],
-          [left],
-          [right],
-          path.join(folder, "supplement-score"),
-          100,
-        );
+        const report = await scoreCaptures("supplement-score", entries, [left, right]);
         assert.equal(report.pairs.length, 1);
         assert.equal(report.passed, 0);
         assert.deepEqual(report.pairs[0].notes.candidate, problems);
@@ -1721,16 +1694,7 @@
             caseHash: digest(JSON.stringify(entry)),
           };
           const check = async (name) =>
-            (
-              await score(
-                [entry],
-                [target],
-                [left],
-                [right],
-                path.join(folder, name),
-                100,
-              )
-            ).pairs[0];
+            (await scoreCaptures(name, [entry], [left, right])).pairs[0];
           try {
             files.forEach((file, index) =>
               save(file, { ...records[index], ...fields }),
@@ -1967,8 +1931,7 @@
       })
         .png()
         .toBuffer();
-      const left = capture("clip-base", "base", "1", [entry]);
-      const right = capture("clip-candidate", "candidate", "3", [entry]);
+      const [left, right] = createCapturePair("clip-", [entry]);
       const widthCheck = {
         viewportWidth: 1920,
         pngWidth: 40,
@@ -2005,14 +1968,7 @@
         ["cut", bytes, { contentBox: { ...contentBox, left: -1 } }, false],
       ]) {
         set(right, image, fields);
-        const report = await score(
-          [entry],
-          [target],
-          [left],
-          [right],
-          path.join(folder, "clip-" + name),
-          100,
-        );
+        const report = await scoreCaptures("clip-" + name, [entry], [left, right]);
         assert.equal(
           report.pairs[0].passed,
           expected,
@@ -2025,19 +1981,9 @@
       const { mapExclusionStyle, installMapExclusion } =
         await import("./capture/capture-page.mjs");
       const entry = { ...plan[0], path: "/page" };
-      const left = capture("map-base", "base", "1", [entry]);
-      const right = capture("map-candidate", "candidate", "3", [entry]);
+      const [left, right] = createCapturePair("map-", [entry]);
       const compare = async (name) =>
-        (
-          await score(
-            [entry],
-            [target],
-            [left],
-            [right],
-            path.join(folder, name),
-            100,
-          )
-        ).pairs[0];
+        (await scoreCaptures(name, [entry], [left, right])).pairs[0];
       assert.equal((await compare("missing-map-style")).passed, false);
       const scripts = [];
       await installMapExclusion({
@@ -2218,15 +2164,7 @@
         );
         assert(response.ok);
         const state = digest((await response.json()).error);
-        const check = (name) =>
-          score(
-            [entry],
-            [target],
-            [dirs[0]],
-            [dirs[1]],
-            path.join(folder, name),
-            100,
-          );
+        const check = (name) => scoreCaptures(name, [entry], dirs);
         function observed(dir, access) {
           const file = path.join(dir, entry.key + ".json");
           save(file, { ...readJson(file), state, access });
@@ -2337,10 +2275,7 @@
       "one differing pixel fails by default and needs explicit threshold opt-in",
       async () => {
         const entry = [{ key: "icon", width: 1280 }];
-        const directories = [
-          capture("icon-base", "base", "1", entry),
-          capture("icon-candidate", "candidate", "3", entry),
-        ];
+        const directories = createCapturePair("icon-", entry);
         for (const [index, directory] of directories.entries()) {
           const image = sharp({
             create: {
@@ -2390,13 +2325,7 @@
             widthCheck: { viewportWidth: 1280, pngWidth: 1280 },
           });
         }
-        const report = await score(
-          entry,
-          [target],
-          [directories[0]],
-          [directories[1]],
-          path.join(folder, "icon-report"),
-        );
+        const report = await scoreCaptures("icon-report", entry, directories);
         assert.equal(report.pairs[0].differing, 1);
         assert.equal(report.pairs[0].passed, false);
         assert.equal(report.categories.icon, undefined);
@@ -2404,14 +2333,7 @@
         assert.deepEqual(report.witnesses[target.file], ["icon"]);
         assert.deepEqual(report.uncovered, []);
         await assert.rejects(
-          score(
-            entry,
-            [target],
-            [directories[0]],
-            [directories[1]],
-            path.join(folder, "forbidden"),
-            99.9,
-          ),
+          scoreCaptures("forbidden", entry, directories, 99.9),
           /--allow-threshold/,
         );
         const planFile = path.join(folder, "icon-plan.json");
@@ -2453,14 +2375,7 @@
           ],
         ]) {
           save(file, { ...record, notes: [note] });
-          const noted = await score(
-            entry,
-            [target],
-            [directories[0]],
-            [directories[1]],
-            path.join(folder, name),
-            100,
-          );
+          const noted = await scoreCaptures(name, entry, directories);
           assert.equal(noted.passed, 0);
           assert.deepEqual(noted.uncovered, [target.file]);
         }

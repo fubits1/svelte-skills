@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { reviewCategories } from "./acceptance.mjs";
 
-import { readVerifiedPng } from "../shared/evidence.mjs";
+import { readJson, readVerifiedPng } from "../shared/evidence.mjs";
 import { reviewPassed, reviewPictures } from "./review-result.mjs";
 
 export function reportedAttachments(pair) {
@@ -22,7 +22,7 @@ export function acceptedPairs(report) {
   const file = acceptedFile();
   if (!process.env.VRT_ACCEPTED && !existsSync(file)) return report.accepted ?? {};
 
-  return JSON.parse(readFileSync(file, "utf8"));
+  return readJson(file);
 }
 
 const pixelDifferences = new Set([
@@ -44,27 +44,28 @@ export function componentCoverage(
       (pair) => pair?.blank === true || pair?.captureStatus === "blank",
     );
     const unchecked = rows.some((pair) => typeof pair?.blank !== "boolean");
-    const evidence =
-      blank || unchecked
-        ? undefined
-        : rows.find((pair) => {
-            const category = categories[pair.key];
-            if (category === "acceptance stale" || category === "attachment verification failed") return false;
-            if ((pair.captureStatus ?? "captured") !== "captured") return false;
-            return !pair.reason || pixelDifferences.has(pair.reason) || category === "accepted by owner";
-          })?.key;
-    const reason = evidence
-      ? undefined
-      : !keys.length
-        ? "no scheduled pair"
-        : rows.some((pair) => categories[pair?.key] === "acceptance stale")
-          ? "acceptance stale"
-          : blank
-            ? "blank"
-            : unchecked
-              ? "unchecked"
-              : "capture failed on one side";
-    return { component, evidence, reason, keys };
+    if (!blank && !unchecked) {
+      const match = rows.find((pair) => {
+        const category = categories[pair.key];
+        if (category === "acceptance stale" || category === "attachment verification failed") return false;
+        if ((pair.captureStatus ?? "captured") !== "captured") return false;
+
+        return !pair.reason || pixelDifferences.has(pair.reason) || category === "accepted by owner";
+      });
+      if (match?.key) return { component, evidence: match.key, reason: undefined, keys };
+    }
+
+    let reason = "capture failed on one side";
+    if (!keys.length) {
+      reason = "no scheduled pair";
+    } else if (rows.some((pair) => categories[pair?.key] === "acceptance stale")) {
+      reason = "acceptance stale";
+    } else if (blank) {
+      reason = "blank";
+    } else if (unchecked) {
+      reason = "unchecked";
+    }
+    return { component, evidence: undefined, reason, keys };
   });
 }
 

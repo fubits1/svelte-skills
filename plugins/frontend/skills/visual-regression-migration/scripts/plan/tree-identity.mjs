@@ -10,7 +10,7 @@ import {
   realpathSync,
 } from "node:fs";
 import path from "node:path";
-import { digest } from "../shared/evidence.mjs";
+import { digest, readJson } from "../shared/evidence.mjs";
 
 const generated = [
   "node_modules",
@@ -174,7 +174,7 @@ export function identifyTree(tree, expectedCommit, workspace) {
   let candidateAdditions;
   if (candidate) {
     const overrides = process.env.VRT_BASE_OVERRIDES
-      ? JSON.parse(readFileSync(process.env.VRT_BASE_OVERRIDES, "utf8"))
+      ? readJson(process.env.VRT_BASE_OVERRIDES)
       : [];
     const allowed = new Map();
     for (const entry of overrides) {

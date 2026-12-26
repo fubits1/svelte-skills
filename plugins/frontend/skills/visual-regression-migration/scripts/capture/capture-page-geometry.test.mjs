@@ -558,59 +558,17 @@
     });
   });
 
-  test("Clip margin retains six pixels of negative child ink", () => {
+  function measureClippedChild({ left, top = 0, bottom, panelSize }) {
     const ownerDocument = {
       defaultView: {
         innerWidth: 100,
         innerHeight: 100,
         scrollX: 0,
         scrollY: 0,
-        getComputedStyle: (n) => n.style,
+        getComputedStyle: (element) => element.style,
       },
     };
-    const node = (left) => ({
-      localName: "div",
-      childNodes: [],
-      ownerDocument,
-      checkVisibility: () => true,
-      style: {
-        overflowX: "clip",
-        overflowY: "clip",
-        overflowClipMargin: "8px",
-        position: "static",
-      },
-      getBoundingClientRect: () => ({
-        left,
-        right: 80,
-        width: 80 - left,
-        top: 0,
-        bottom: 30,
-        height: 30,
-      }),
-    });
-    const panel = node(0);
-    const child = node(-6);
-    child.parentElement = panel;
-    panel.children = [child];
-    panel.querySelectorAll = () => [child];
-    assert.equal(
-      measureStory({ witness: panel, paintedOnly: true }).documents[0]
-        .bounds[0],
-      -6,
-    );
-  });
-
-  test("Scaled clip margins retain the child ink in viewport coordinates", () => {
-    const ownerDocument = {
-      defaultView: {
-        innerWidth: 100,
-        innerHeight: 100,
-        scrollX: 0,
-        scrollY: 0,
-        getComputedStyle: (n) => n.style,
-      },
-    };
-    const node = (left, top) => ({
+    const createNode = (left, top) => ({
       localName: "div",
       childNodes: [],
       ownerDocument,
@@ -626,22 +584,31 @@
         right: 80,
         width: 80 - left,
         top,
-        bottom: 60,
-        height: 60 - top,
+        bottom,
+        height: bottom - top,
       }),
     });
-    const panel = { ...node(0, 0), offsetWidth: 40, offsetHeight: 20 };
-    const child = node(-12, -20);
+    const panel = { ...createNode(0, 0), ...panelSize };
+    const child = createNode(left, top);
     child.parentElement = panel;
     panel.children = [child];
     panel.querySelectorAll = () => [child];
-    assert.deepEqual(
-      measureStory({
-        witness: panel,
-        paintedOnly: true,
-      }).documents[0].bounds.slice(0, 2),
-      [-12, -20],
-    );
+    return measureStory({ witness: panel, paintedOnly: true }).documents[0].bounds;
+  }
+
+  test("Clip margin retains six pixels of negative child ink", () => {
+    const bounds = measureClippedChild({ left: -6, bottom: 30 });
+    assert.equal(bounds[0], -6);
+  });
+
+  test("Scaled clip margins retain the child ink in viewport coordinates", () => {
+    const bounds = measureClippedChild({
+      left: -12,
+      top: -20,
+      bottom: 60,
+      panelSize: { offsetWidth: 40, offsetHeight: 20 },
+    });
+    assert.deepEqual(bounds.slice(0, 2), [-12, -20]);
   });
 }
 

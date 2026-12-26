@@ -1,10 +1,10 @@
 import { errorLine, protectCli, redactData } from "./shared/redaction.mjs";
+import { readJson } from "./shared/evidence.mjs";
 import { reviewPictures } from "./review/review-result.mjs";
 import { acceptedFile, acceptedPairs, counts, reportedAttachments } from "./review/coverage.mjs";
 import assert from "node:assert/strict";
 import {
   existsSync,
-  readFileSync,
   renameSync,
   statSync,
   writeFileSync,
@@ -16,7 +16,7 @@ protectCli(import.meta.main);
 const [reportFile, previousFile] = process.argv.slice(2);
 if (import.meta.main) assert(reportFile, "proof-watch.mjs REPORT [CHECKPOINT]");
 
-const read = (file) => redactData(JSON.parse(readFileSync(file, "utf8")));
+const read = (file) => redactData(readJson(file));
 
 export { counts } from "./review/coverage.mjs";
 

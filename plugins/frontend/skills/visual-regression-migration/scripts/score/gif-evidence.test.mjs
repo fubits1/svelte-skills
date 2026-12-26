@@ -1,3 +1,12 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import test from "node:test";
+import { runInNewContext } from "node:vm";
+import { recordScreenshot, stableOverlayPaint } from "../capture/capture-page.mjs";
+import { symmetricCaptureProblem } from "../score.mjs";
+import * as gifs from "./gif-evidence.mjs";
+import { decodeRgba, sharp } from "./pixels.mjs";
+
 // A 1x1 two-frame GIF: frame one is the first palette colour, frame two uses palette index secondIndex.
 function animatedGif(secondIndex, delay, loop) {
   const frame = (index, centiseconds) => [
@@ -55,93 +64,96 @@ function animatedGif(secondIndex, delay, loop) {
   ]);
 }
 
-{
-  const { default: assert } = await import("node:assert/strict");
-  const { default: test } = await import("node:test");
-  const { sharp } = await import("./pixels.mjs");
-  const gifs = await import("./gif-evidence.mjs");
+const bytes = animatedGif(1, 5, 0);
+const staticImage = await sharp(bytes).png().toBuffer();
+const target = {
+  evaluate: () => ({
+    window: { scrollX: 0, scrollY: 0 },
+    innerWidth: 800,
+    innerHeight: 800,
+  }),
+};
 
-  const bytes = animatedGif(1, 5, 0);
-  const still = await sharp(bytes).png().toBuffer();
-
-  async function shoot(name, movesOnAttempt) {
-    const source = "https://capture.invalid/loader";
-    const metadata = await sharp(bytes).metadata();
-    const img = {
-      currentSrc: source,
-      naturalWidth: metadata.width,
-      naturalHeight: metadata.height,
-      isConnected: true,
-      checkVisibility: () => true,
-      hasAttribute: () => false,
-      removeAttribute() {},
-      style: {
-        getPropertyValue: () => "",
-        getPropertyPriority: () => "",
-        setProperty(_, content) {
-          this.content = content;
+async function createImagePage(source, data, onPaint = () => {}) {
+  const { width, height } = await sharp(data).metadata();
+  const bounds = { x: 1, y: 2, width, height };
+  const image = {
+    currentSrc: source,
+    naturalWidth: width,
+    naturalHeight: height,
+    isConnected: true,
+    checkVisibility: () => true,
+    hasAttribute: () => false,
+    removeAttribute() {},
+    style: {
+      getPropertyValue: () => "",
+      getPropertyPriority: () => "",
+      setProperty(_, content) {
+        this.content = content;
+        onPaint(content);
+      },
+    },
+  };
+  const handle = {
+    image,
+    boundingBox: () => ({ ...bounds }),
+    evaluate(callback) {
+      return callback(this.image);
+    },
+    dispose() {},
+    async evaluateHandle(callback, input) {
+      const state = await runInNewContext("(" + callback + ")(img, input)", {
+        img: this.image,
+        input,
+        Image: class {
+          async decode() {}
         },
-      },
-    };
-    const bounds = {
-      x: 1,
-      y: 2,
-      width: metadata.width,
-      height: metadata.height,
-    };
-    const handle = {
-      img,
-      boundingBox: () => ({ ...bounds }),
-      evaluate(fn) { return fn(this.img); },
-      dispose() {},
-      async evaluateHandle(fn, input) {
-        const { runInNewContext } = await import("node:vm");
-        const state = await runInNewContext("(" + fn + ")(img, input)", {
-          img: this.img,
-          input,
-          Image: class { async decode() {} },
-          getComputedStyle: () => ({ content: this.img.style.content || "normal" }),
-        });
-        return { evaluate: (callback) => callback(state), dispose() {} };
-      },
-    };
-    const images = [handle];
+        getComputedStyle: () => ({ content: this.image.style.content || "normal" }),
+      });
+      return { evaluate: (read) => read(state), dispose() {} };
+    },
+  };
+  const images = [handle];
+  const page = {
+    frames: () => [{ locator: () => ({ elementHandles: () => [...images] }) }],
+    on(_, listener) {
+      const request = {
+        url: () => source,
+        resourceType: () => "image",
+        redirectedFrom: () => null,
+      };
+      listener({
+        request: () => request,
+        ok: () => true,
+        body: async () => data,
+      });
+    },
+  };
+  return { page, images, bounds };
+}
+
+{
+  async function shoot(name, movesOnAttempt) {
+    const { page, images, bounds } = await createImagePage(
+      "https://capture.invalid/loader",
+      bytes,
+    );
     if (movesOnAttempt === "remove-first") {
-      images.push({ ...handle, img: { ...img, style: { ...img.style } } });
+      const [handle] = images;
+      const image = { ...handle.image, style: { ...handle.image.style } };
+      images.push({ ...handle, image });
     }
-    const page = {
-      frames: () => [{ locator: () => ({ elementHandles: () => [...images] }) }],
-      on(_, listener) {
-        const request = {
-          url: () => source,
-          resourceType: () => "image",
-          redirectedFrom: () => null,
-        };
-        listener({
-          request: () => request,
-          ok: () => true,
-          body: async () => bytes,
-        });
-      },
-    };
     const records = {};
     gifs.trackImageResponses(page, records, undefined);
-    const { recordScreenshot, stableOverlayPaint } =
-      await import("../capture/capture-page.mjs");
-    const target = {
-      evaluate: () => ({
-        window: { scrollX: 0, scrollY: 0 },
-        innerWidth: 800,
-        innerHeight: 800,
-      }),
-    };
     let attempt = 0;
     page.screenshot = () => {
-      if (movesOnAttempt === "remove-first" && attempt === 0) images.shift().img.isConnected = false;
+      if (movesOnAttempt === "remove-first" && attempt === 0) {
+        images.shift().image.isConnected = false;
+      }
       if (movesOnAttempt === "always" || attempt === movesOnAttempt) bounds.x += 5;
 
       attempt++;
-      return still;
+      return staticImage;
     };
     const take = () => recordScreenshot(page, target, {}, records, name);
     return {
@@ -186,14 +198,6 @@ function animatedGif(secondIndex, delay, loop) {
 }
 
 {
-  const { default: assert } = await import("node:assert/strict");
-  const { default: test } = await import("node:test");
-  const { createHash } = await import("node:crypto");
-  const { sharp, decodeRgba } = await import("./pixels.mjs");
-  const gifs = await import("./gif-evidence.mjs");
-  const { symmetricCaptureProblem } = await import("../score.mjs");
-
-  const bytes = animatedGif(1, 5, 0);
   const hash = (data) => createHash("sha256").update(data).digest("hex");
   const region = { x: 0, y: 0 };
   const side = (gifPins) => ({
@@ -207,7 +211,6 @@ function animatedGif(secondIndex, delay, loop) {
       },
     },
   });
-  const staticImage = await sharp(bytes).png().toBuffer();
 
   async function capture(
     data,
@@ -217,85 +220,23 @@ function animatedGif(secondIndex, delay, loop) {
     name = "main",
     mask = [],
   ) {
-    const source = "https://capture.invalid/extensionless";
     let painted = current;
-    let style;
-    const img = {
-      currentSrc: source,
-      complete: true,
-      naturalWidth: 250,
-      naturalHeight: 250,
-      isConnected: true,
-      checkVisibility: () => true,
-      hasAttribute: () => false,
-      removeAttribute() {},
-      style: {
-        getPropertyValue: () => "",
-        getPropertyPriority: () => "",
-        setProperty(_, content) {
-          style = content;
-          painted = content
-            ? Buffer.from(content.split(",")[1].slice(0, -2), "base64")
-            : current;
-        },
+    const { page, images } = await createImagePage(
+      "https://capture.invalid/extensionless",
+      data,
+      (content) => {
+        painted = content
+          ? Buffer.from(content.split(",")[1].slice(0, -2), "base64")
+          : current;
       },
-    };
-    const metadata = await sharp(data).metadata();
-    img.naturalWidth = metadata.width;
-    img.naturalHeight = metadata.height;
-    const bounds = {
-      x: 1,
-      y: 2,
-      width: metadata.width,
-      height: metadata.height,
-    };
-    const handle = {
-      boundingBox: () => bounds,
-      evaluate: (fn) => fn(img),
-      dispose() {},
-      async evaluateHandle(fn, input) {
-        const { runInNewContext } = await import("node:vm");
-        const state = await runInNewContext("(" + fn + ")(img, input)", {
-          img,
-          input,
-          Image: class {
-            async decode() {}
-          },
-          getComputedStyle: () => ({ content: style || "normal" }),
-        });
-        return { evaluate: (callback) => callback(state), dispose() {} };
-      },
-    };
-    const context = { locator: () => ({ elementHandles: () => [handle] }) };
-    const page = {
-      frames: () => [context],
-      on(_, listener) {
-        const request = {
-          url: () => source,
-          resourceType: () => "image",
-          redirectedFrom: () => null,
-        };
-        listener({
-          request: () => request,
-          ok: () => true,
-          body: async () => data,
-        });
-      },
-    };
+    );
+    images[0].image.complete = true;
     const records = {};
     gifs.trackImageResponses(page, records, expected);
-    const target = {
-      evaluate: () => ({
-        window: { scrollX: 0, scrollY: 0 },
-        innerWidth: 800,
-        innerHeight: 800,
-      }),
-    };
     page.screenshot = () => {
       onScreenshot();
       return painted;
     };
-    const { recordScreenshot } = await import("../capture/capture-page.mjs");
     const png = await recordScreenshot(page, target, { mask }, records, name);
     assert.equal(painted, current);
     return { png, record: side(records[name].gifPins) };
@@ -313,12 +254,11 @@ function animatedGif(secondIndex, delay, loop) {
     const [base, candidate] = await Promise.all(
       live.map((current) => capture(bytes, current)),
     );
-    for (const tree of [base, candidate])
+    for (const tree of [base, candidate]) {
       assert.equal(
         Buffer.compare(original, (await decodeRgba(tree.png)).data),
         0,
       );
-    for (const tree of [base, candidate]) {
       assert.equal(
         tree.record.shotGeometry.main.gifPins[0].sourceSha256,
         hash(bytes),
@@ -404,7 +344,6 @@ function animatedGif(secondIndex, delay, loop) {
   });
 
   test("Replay permits a placeholder before the retained GIF sample", async () => {
-    const { stableOverlayPaint } = await import("../capture/capture-page.mjs");
     for (const name of ["viewport", "overlay"]) {
       const sequence = async (expected) => {
         let attempts = 0;
@@ -440,13 +379,9 @@ function animatedGif(secondIndex, delay, loop) {
 }
 
 {
-  const { default: assert } = await import("node:assert/strict");
-  const { default: test } = await import("node:test");
-  const { decodedGif } = await import("./gif-evidence.mjs");
-
   test("real GIF decoder distinguishes later frame pixels, durations and loop count", async () => {
-    const original = await decodedGif(animatedGif(0, 5, 2));
-    const different = await decodedGif(animatedGif(1, 7, 3));
+    const original = await gifs.decodedGif(animatedGif(0, 5, 2));
+    const different = await gifs.decodedGif(animatedGif(1, 7, 3));
     assert.equal(original.width, 1);
     assert.equal(original.height, 1);
     assert.equal(original.frames.length, 2);

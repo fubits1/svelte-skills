@@ -1,7 +1,7 @@
 import { errorLine, redactData, redactFixture } from "../shared/redaction.mjs";
 import assert from "node:assert/strict";
-import { digest } from "../shared/evidence.mjs";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { digest, readJson } from "../shared/evidence.mjs";
+import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { frameDocumentStub } from "./capture-scope.mjs";
 import { isDeepStrictEqual } from "node:util";
@@ -32,12 +32,12 @@ export async function retainAppRecording(
 export function readAppRecording(directory, stem) {
   const failure = path.join(directory, stem + ".record-failure.json");
   if (existsSync(failure)) {
-    const { notes } = JSON.parse(readFileSync(failure, "utf8"));
+    const { notes } = readJson(failure);
     throw new Error(
       "App recording failed: " + redactData(notes, "notes").join(", "),
     );
   }
-  return JSON.parse(readFileSync(path.join(directory, stem + ".json"), "utf8"));
+  return readJson(path.join(directory, stem + ".json"));
 }
 
 export function readSeedAnswers(directory, filename, origin) {
@@ -46,7 +46,7 @@ export function readSeedAnswers(directory, filename, origin) {
   const file = path.join(directory, filename);
   if (!existsSync(file)) return {};
 
-  const seed = JSON.parse(readFileSync(file, "utf8"));
+  const seed = readJson(file);
   assert.equal(
     seed.origin,
     origin,
@@ -152,12 +152,12 @@ export function assertStoryFixtures(
       "Missing recorded fixture hash: the recording of this key did not complete",
     );
   }
-  if (JSON.parse(readFileSync(pin, "utf8")) === observedHash) return;
+  if (readJson(pin) === observedHash) return;
 
   const groups = path.join(directory, stem + ".fixture-groups.json");
   let message = "Story fixtures differ from recording";
   if (existsSync(groups) && observedGroups) {
-    const recorded = JSON.parse(readFileSync(groups, "utf8"));
+    const recorded = readJson(groups);
     const observed = fixtureGroupDigests(observedGroups);
     const key = [
       ...new Set([...Object.keys(recorded), ...Object.keys(observed)]),

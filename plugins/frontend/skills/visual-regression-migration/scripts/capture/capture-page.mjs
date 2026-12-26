@@ -1,6 +1,7 @@
 import { errorLine } from "../shared/redaction.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { digest } from "../shared/evidence.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
 import { assertNoInteriorOverlap } from "./fixed-overlap.mjs";
@@ -8,7 +9,7 @@ import { assertNoInteriorOverlap } from "./fixed-overlap.mjs";
 const capturePhaseTimeout = 120000;
 const paintDiagnosticTimeout = 1000;
 
-async function withDeadline(pending, operation, timeout) {
+export async function withDeadline(pending, operation, timeout) {
   let timer;
   try {
     return await Promise.race([
@@ -1670,7 +1671,7 @@ async function screenshotRegion(
       );
       records.main.stickyUnderlays.push({
         ...witness,
-        hash: createHash("sha256").update(underlay).digest("hex"),
+        hash: digest(underlay),
       });
     }
   }
@@ -2048,7 +2049,7 @@ export async function stableMapPaint(
   const samples = [];
   const sample = async () => {
     const png = await take();
-    const hash = createHash("sha256").update(png).digest("hex");
+    const hash = digest(png);
     if (!images.has(hash)) images.set(hash, png);
 
     samples.push(hash);
@@ -2350,7 +2351,7 @@ async function retainScheduledViewport(
     [scheduled.width, scheduled.height],
     "Native PNG dimensions differ",
   );
-  evidence.viewportHash = createHash("sha256").update(png).digest("hex");
+  evidence.viewportHash = digest(png);
   evidence.viewport = {
     ...evidence.viewport,
     width: scheduled.width,
@@ -2662,6 +2663,7 @@ async function retryCapture(capture, retryable, reset) {
       return await capture();
     } catch (error) {
       if (attempt >= 3 || !retryable.test(error.message)) throw error;
+
       await reset();
       await delay(100 * 2 ** attempt);
     }

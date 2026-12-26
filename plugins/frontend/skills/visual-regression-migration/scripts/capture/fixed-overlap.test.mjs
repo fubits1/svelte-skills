@@ -301,8 +301,8 @@
     assert.throws(inspect, /interior overlap/i);
   });
 
-  test("Ordinary native fixed overlap requires an underlay", () => {
-    const { bar, inspect } = fixture("fixed", 110);
+  function assertNativeOverlap(position) {
+    const { bar, inspect } = fixture(position, 110);
     const registry = runInNewContext("(" + nativeStickyLayout + ")(false)", {
       document: { querySelectorAll: () => [bar] },
       innerWidth: 1920,
@@ -313,20 +313,15 @@
       { ...inspect(registry)[0].clip },
       { x: 0, y: 110, width: 1920, height: 50 },
     );
+    return { bar, inspect, registry };
+  }
+
+  test("Ordinary native fixed overlap requires an underlay", () => {
+    assertNativeOverlap("fixed");
   });
 
   test("ordinary native sticky overlap requires a witness without rewriting its inset", () => {
-    const { bar, inspect } = fixture("sticky", 110);
-    const registry = runInNewContext("(" + nativeStickyLayout + ")(false)", {
-      document: { querySelectorAll: () => [bar] },
-      innerWidth: 1920,
-      innerHeight: 900,
-      getComputedStyle: (node) => node,
-    });
-    assert.deepEqual(
-      { ...inspect(registry)[0].clip },
-      { x: 0, y: 110, width: 1920, height: 50 },
-    );
+    const { bar, inspect, registry } = assertNativeOverlap("sticky");
     bar.rect.top++;
     assert.throws(() => inspect(registry), /Interior overlap/);
   });

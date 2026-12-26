@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { digest } from "../shared/evidence.mjs";
 import { isDeepStrictEqual } from "node:util";
 
 export async function firstGifFrame(bytes) {
@@ -18,7 +18,7 @@ export async function firstGifFrame(bytes) {
     png,
     width: info.width,
     height: info.height,
-    sourceSha256: createHash("sha256").update(bytes).digest("hex"),
+    sourceSha256: digest(bytes),
   };
 }
 
@@ -280,7 +280,6 @@ export async function withGifPins(
 
 export async function decodedGif(bytes) {
   const { sharp } = await import("./pixels.mjs");
-  const { digest } = await import("../shared/evidence.mjs");
   const image = sharp(bytes, { animated: true });
   const { format, width, pages, pageHeight, delay, loop } =
     await image.metadata();

@@ -20,7 +20,7 @@ For component + story pairs, follow this exact sequence:
    belong, or a store where a rune belongs. Skip it for a `.svelte` file not yet migrated (pure Svelte 4: `export let`, `$:`, `<slot />`, no runes)
 6. **Test AFTER lint:** `pnpm test:story <Pattern>`, once steps 4 and 5 are clean
 7. **Check it in the browser:** open the story in Storybook through
-   Playwright MCP (`svelte-5:storybook`): navigate to the story (how to
+   the browser selected with `frontend:browser` (`svelte-5:storybook`): navigate to the story (how to
    build a story's URL is not covered here),
    wait for the render, take a screenshot, check the console for 0 errors.
    A story whose test passes can still render empty or broken

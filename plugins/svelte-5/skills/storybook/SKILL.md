@@ -16,9 +16,9 @@ See `svelte-5:msw` for fixtures, `beforeEach({ msw })`, setup and migration.
 ## Browser checks
 
 1. Run project tests or Storybook’s `test-stories`. Use the listed MCP preview tool (`stories-preview` or `preview-stories`) after writing. For visible changes confirm Storybook’s `ui-review` is installed before recommending it. Otherwise give a checked URL or a sidebar path such as `Button → Disabled`. CLI output alone does not establish skill availability.
-2. Reuse the server. For manual checks read `-p` or `--port` from the Storybook script (e.g. `storybook dev -p 6006`). Check `http://127.0.0.1:<port>` in Playwright MCP. Ask for the URL if missing. Without a script, ask the user to start it.
+2. Reuse the server. For manual checks read `-p` or `--port` from the Storybook script (e.g. `storybook dev -p 6006`). Check `http://127.0.0.1:<port>` in the browser selected with `frontend:browser`. Ask for the URL if missing. Without a script, ask the user to start it.
 3. For a temporary check with no server, start `pnpm storybook --ci` in the background. Wait for `Local:` and stop only your temporary process. Leave review servers running.
-4. Verify every story’s rendered content in Playwright MCP. Compilation can hide empty output. If CSS is missing, trace imports in `App.svelte`, `src/routes/+layout.svelte` and `.storybook/preview.ts`. Import styles removed from shared SCSS once in the preview or its stylesheet.
+4. Verify every story’s rendered content in the selected browser. Compilation can hide empty output. If CSS is missing, trace imports in `App.svelte`, `src/routes/+layout.svelte` and `.storybook/preview.ts`. Import styles removed from shared SCSS once in the preview or its stylesheet.
 
 ## Svelte 4 writable stores need wrapper components in stories
 
@@ -72,4 +72,4 @@ Decorators can return `() => ({ Component: MyComponentWrapper })`. A component f
 
 ## A story excluded from tests still needs a browser check
 
-For `!test` or a custom opt-out, immediately open the story in Playwright MCP. Select it in the sidebar, wait for the intended content, take a screenshot and check for zero console errors. Vitest skips this coverage.
+For `!test` or a custom opt-out, immediately open the story with `frontend:browser`. Select it in the sidebar, wait for the intended content, take a screenshot and check for zero console errors. Vitest skips this coverage.

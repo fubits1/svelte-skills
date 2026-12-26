@@ -1,15 +1,26 @@
 ---
 name: pixel-perfect
-description: Pixel drift detection, mandatory measurement workflow for any CSS or HTML element change. Auto-invoke when editing CSS, changing HTML elements, or replacing DOM structures.
+description: Measures layout drift during CSS, HTML or DOM changes. Use for pixel parity, layout measurements, UI screenshots and before/after comparisons.
 ---
 
-# Pixel-Perfect: Mandatory Measurement Workflow
+# Check pixel parity
 
-When making **any** CSS change or HTML element swap (e.g. `<dl>` to `<ul>`, `<div>` to `<section>`), follow this workflow exactly. Screenshots alone prove NOTHING about pixel parity, only measured numbers do.
+For live views, use `frontend:browser` when installed. Otherwise use the permitted browser that preserves the requested state.
 
-## Step 1: Measure BEFORE (while original code is still in place)
+- **Single screenshot.** Capture the requested view once, check the target and edges, and return the image.
+- **Before/after screenshots.** Use `frontend:visual-regression-migration` when available. Compare originals at matching state, scale and crop. Report changed pixels, location and diff where measurable. Images alone cannot establish CSS causes.
+- **CSS or element changes.** Measure each affected element before and after the edit, including swaps such as `<dl>` to `<ul>` or `<div>` to `<section>`.
 
-Use `browser_evaluate` to capture exact values for every affected element:
+## Measure the change
+
+1. Record the original page, state and viewport. Save a screenshot and the measurements below before editing. If the change already exists, use a matching saved baseline or an authorized reference build. Never revert someone’s work to obtain a baseline. Without before values, state what remains unproven.
+2. Apply the requested change. Confirm the page loaded the new styles. After a restore, checkout or stash pop, stale hot reloads can leave old CSS in place. If needed, trigger the project’s rebuild and hard-reload a reproducible view.
+3. Capture the same page and state at the same width and scale. Measure the same elements again. Compare the images and report exact values side by side.
+4. Investigate every unexpected difference, even 1px. Check margins, line heights, display, gaps and winning styles. For an authorized parity fix, restore a 0px delta and measure again. Preserve intentional changes and report them separately.
+
+## Measurements
+
+Use the browser’s page evaluation tool. Global rules, resets and browser defaults can override scoped styles. A `<dl>` declared as `display: flex; gap: 8px` can render as `display: grid; gap: 16px`.
 
 ```js
 // Capture dimensions
@@ -24,57 +35,19 @@ getComputedStyle(el).lineHeight
 getComputedStyle(el).fontSize
 ```
 
-**Store these numbers.** Report them. They are your baseline.
+Report exact values without rounding away differences. Visual inspection alone cannot establish parity. A comparison can look like this.
 
-### Critical: Measure ACTUAL computed styles, not what you think the CSS does
-
-Global styles, resets, and browser defaults frequently override scoped CSS. A `<dl>` might render as `display: grid; gap: 16px` even though scoped CSS says `display: flex; gap: 8px`. **Never assume, always measure.**
-
-## Step 2: Make the code change
-
-Edit the HTML/CSS.
-
-## Step 3: Measure AFTER
-
-Navigate to the same page. Measure the **same elements** with `browser_evaluate`. Report the numbers side by side.
-
-### Beware HMR staleness
-
-After `git stash pop`, `git checkout`, or file restoration, the dev server may serve stale CSS. **Touch the file** (`touch path/to/file`) and hard-reload before measuring.
-
-## Step 4: Compare and report
-
-Report a table:
-
-```
-| Metric         | Before | After | Diff |
-| -------------- | ------ | ----- | ---- |
-| footer height  | 396px  | 396px | 0    |
-| section height | 98px   | 98px  | 0    |
-```
-
-## Step 5: Investigate any diff
-
-If **any** measurement differs by even 1px:
-
-1. **Do not dismiss it.** Do not say "close enough" or "imperceptible."
-2. Investigate the root cause: default margins, line-heights, display mode, gap values, global style overrides.
-3. Fix it to 0px diff.
-4. Measure again to prove the fix.
+| Metric | Before | After | Diff |
+| --- | --- | --- | --- |
+| Footer height | 396px | 396px | 0px |
+| Section height | 98px | 98px | 0px |
 
 ## Common traps when replacing HTML elements
 
-| Trap                    | Example                                                          | Fix                                              |
-| ----------------------- | ---------------------------------------------------------------- | ------------------------------------------------ |
-| Browser default margins | `<ul>` has `margin: 0 0 16px`, `<dl>` has `margin: 1em 0`        | Explicitly reset `margin: 0`                     |
-| Browser default padding | `<ul>` has `padding-left: 40px`                                  | Explicitly reset `padding: 0`                    |
-| Default line-height     | `<li>` gets `line-height: 1.5` from UA stylesheet                | Set `line-height: 1` or match original           |
-| Global CSS overrides    | A global `dl { display: grid }` overrides scoped `display: flex` | Measure computed styles BEFORE changing elements |
-| Scoped CSS not matching | Changed `& dl` to `& ul` but Astro scoping attrs differ          | Touch file + reload to force CSS rebuild         |
-
-## NEVER
-
-- NEVER claim "no visual regression" or "looks identical" from eyeballing screenshots
-- NEVER skip the BEFORE measurement: you cannot compare without a baseline
-- NEVER report "approximately the same": report exact pixel values
-- NEVER proceed if you don't have BEFORE numbers: revert and measure first
+| Check | Example | Investigation |
+| --- | --- | --- |
+| Browser margins | `<ul>` has `margin: 0 0 16px`, `<dl>` has `margin: 1em 0` | Check whether the original requires `margin: 0`. |
+| Browser padding | `<ul>` has `padding-left: 40px` | Check whether the original requires `padding: 0`. |
+| Line height | A list item inherits `line-height: 1.5` | Match the original value, such as `1`. |
+| Global overrides | A global `dl { display: grid }` wins over scoped `display: flex` | Compare computed display on both sides. |
+| Selector scope | Changing `& dl` to `& ul` misses generated Astro attributes | Check the emitted selector and refresh stale styles. |

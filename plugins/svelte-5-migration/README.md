@@ -12,7 +12,7 @@ The headline plugin of the [svelte-skills](https://github.com/fubits1/svelte-ski
 
 The skill drives migration through seven phases:
 
-1. **Baseline capture** -- lint counts, Playwright screenshots, console errors, test results -- all recorded before any code is touched.
+1. **Baseline capture** -- lint counts, browser screenshots, console errors, test results -- all recorded before any code is touched.
 2. **Pre-migration audit** -- component tree, store analysis, third-party wrapper inventory.
 3. **Migration order** -- leaf components first, `createEventDispatcher` handling, dependency-aware sequencing.
 4. **Pattern conversion** -- `$:` to `$derived`/`$effect`, `export let` to `$props()`, slots to snippets, events to callbacks.
@@ -26,7 +26,7 @@ The skill calls 14 companion skills from the other plugins. The companion skills
 
 ## Dependencies
 
-This plugin needs the Playwright MCP server for baseline screenshots and post-migration verification. Add it from your shell:
+Use `frontend:browser` to select a browser that can capture screenshots and measure layout before and after migration. Playwright MCP is optional. To add it, run
 
 ```bash
 claude mcp add playwright -- npx @playwright/mcp@latest

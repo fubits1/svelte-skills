@@ -30,8 +30,8 @@ description: "File editing discipline: correct types, safe refactors, Svelte fil
 - **Markdown files:** after writing or editing any `.md` file, run `pnpm exec markdownlint-cli2 --no-globs ":<file>"` (`pnpm dlx markdownlint-cli2 --no-globs ":<file>"` if it isn't installed) and fix all errors before declaring done.
 - **Visual refactors (CSS, inline styles, class: directives, layout changes):** Follow this workflow BEFORE editing:
   1. Ensure a Storybook story exists for the component. If not, write one first.
-  2. Open the story in the browser via Playwright MCP and take a BEFORE screenshot (`/tmp/before-<component>.png`).
+  2. Use `frontend:browser` to open the story and save a BEFORE screenshot (`before-<component>.png`) in the permitted local capture directory.
   3. Apply the refactor.
-  4. Take an AFTER screenshot (`/tmp/after-<component>.png`).
+  4. Save the matching AFTER screenshot (`after-<component>.png`) there. Use `frontend:visual-regression-migration` for the pair.
   5. Compare visually. If anything shifted, fix it before declaring done.
-     If changes are already applied without a before screenshot: `git stash`, screenshot, `git stash pop`, screenshot, compare.
+     For an existing change, use a matching saved baseline or an authorized reference build. Report a missing baseline and leave local edits intact.

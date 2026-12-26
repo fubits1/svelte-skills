@@ -1213,7 +1213,7 @@
         scopeCalls++;
         assert.deepEqual(structuredClone(arg), {
           clip: side.entry.clip,
-          masks: [...side.entry.masks, 'svg:has([id^="__lottie_element"])'],
+          masks: side.entry.masks,
         });
       }
       return evaluate(fn, arg);
@@ -1223,7 +1223,7 @@
   });
 
   for (const width of [968, 1920]) {
-    test(`animation story at ${width} masks the same SVG in both shots`, async () => {
+    test(`story at ${width} keeps both shots unmasked by default`, async () => {
       const side = fixture("story", undefined, {
         storyId: "story-b--default",
         viewportWidth: width,
@@ -1236,10 +1236,7 @@
       assert.equal(side.shots.length, 1);
       assert.equal(side.shots[0].imageHeight, 900);
       for (const mask of [...side.viewportMasks, ...side.maskOptions]) {
-        assert.deepEqual(
-          mask.map(({ selector }) => selector),
-          ['svg:has([id^="__lottie_element"])'],
-        );
+        assert.deepEqual(mask, []);
       }
       assert.equal(side.maskOptions.length, side.shots.length);
     });
@@ -1261,10 +1258,7 @@
         for (const masks of [...side.viewportMasks, ...side.maskOptions]) {
           assert.deepEqual(
             masks.map((locator) => [locator.selector, Boolean(locator.narrowed)]),
-            [
-              [selector, false],
-              ['svg:has([id^="__lottie_element"])', false],
-            ],
+            [[selector, false]],
           );
         }
       },
@@ -2010,7 +2004,6 @@
   const capture = await import("./capture-page.mjs");
   const { sharp } = await import("../score/pixels.mjs");
 
-  const lottie = 'svg:has([id^="__lottie_element"])';
 
   // Two frames that differ in exactly one pixel.
   const pixelAt = (x, y, color) => {
@@ -2060,17 +2053,20 @@
     });
   });
 
-  test("the viewport shot masks lottie players, whose JavaScript frames never settle", () => {
+  test("only configured masks apply in each frame", () => {
     const asked = [];
     const frame = {
       locator: (selector) => (asked.push(selector), { selector }),
     };
-    const masks = capture.screenshotMasks({ frames: () => [frame, frame] });
-    assert.deepEqual(asked, [lottie, lottie]);
-    assert.deepEqual(masks, [{ selector: lottie }, { selector: lottie }]);
+    const page = { frames: () => [frame, frame] };
+    assert.deepEqual(capture.screenshotMasks(page), []);
+    const selector = ".dynamic";
+    const masks = capture.screenshotMasks(page, [selector]);
+    assert.deepEqual(asked, [selector, selector]);
+    assert.deepEqual(masks, [{ selector }, { selector }]);
   });
 
-  test("the native viewport companion shot is taken with the lottie masks", () => {
+  test("the native viewport companion uses the scheduled masks", () => {
     const source = readFileSync(
       path.join(import.meta.dirname, "capture-page.mjs"),
       "utf8",

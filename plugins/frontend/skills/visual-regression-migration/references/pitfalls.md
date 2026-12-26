@@ -11,7 +11,7 @@
 
 1. Pin browser build, OS fonts, device scale, zoom, viewport height, locale, time zone, clock, theme and motion preference. Restore focus, hover, scroll and selection. Check loaded font faces and decoded images before measuring. Compare CSS bounds and PNG dimensions separately.
 2. Wait for the intended visible state after mount and play. Let finite transitions finish before pinning scroll sizes. Recheck bounds and a repeat image on the same build. A blanket 1ms duration can change event order or skip a state.
-3. For loops, choose a shared phase. CSS controls miss SVG SMIL (pause and seek with `pauseAnimations()` and `setCurrentTime()`), scripted players such as Lottie and animated GIFs. Seek the player or use a verified frame from the same asset. Record substitutions. If motion itself changed, compare the affected phases with motion enabled.
+3. For loops, choose a shared phase. CSS controls miss SVG SMIL (pause and seek with `pauseAnimations()` and `setCurrentTime()`), scripted players and animated GIFs. Seek the player or use a verified frame from the same asset. Record substitutions. If motion itself changed, compare the affected phases with motion enabled.
 4. Save the original viewport before expanding scroll regions. Check sticky headers, menus, backdrops, portals and the last row in separate views. Compare each view. A mask over the changed feature leaves it unchecked.
 
 ## Verify the data

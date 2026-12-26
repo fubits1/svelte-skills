@@ -1781,7 +1781,7 @@ async function captureStoryClip(
       id,
       async () => {
         const scopeArgs = {
-          masks: maskSelectors(entry.masks),
+          masks: entry.masks,
           region: before.region,
         };
         if (target !== witness) {
@@ -2225,13 +2225,7 @@ async function mapPixelDigest(png) {
     .digest("hex");
 }
 
-// lottie-web draws its frames from JavaScript, which `animations: 'disabled'` does not stop.
-function maskSelectors(scheduled = []) {
-  return [...scheduled, 'svg:has([id^="__lottie_element"])'];
-}
-
-export function screenshotMasks(page, scheduled) {
-  const selectors = maskSelectors(scheduled);
+export function screenshotMasks(page, selectors = []) {
   return page
     .frames()
     .flatMap((frame) => selectors.map((selector) => frame.locator(selector)));
@@ -2883,7 +2877,7 @@ async function capturePageWithinDeadline(
     );
     const scopes = await page.evaluate(collectScopes, {
       clip: entry.clip,
-      masks: maskSelectors(entry.masks),
+      masks: entry.masks,
     });
     if (before.cropped) {
       notes.push({

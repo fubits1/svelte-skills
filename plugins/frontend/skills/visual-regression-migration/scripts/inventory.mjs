@@ -53,7 +53,6 @@ async function loadConfig(tree, file) {
 }
 
 async function createScopeMap(tree, configFile) {
-  const candidate = process.env.VRT_PROJECT && realpathSync(tree) === realpathSync(process.env.VRT_PROJECT);
   process.chdir(tree);
   const require = createRequire(path.resolve("package.json"));
   const { compile, preprocess } = require("svelte/compiler");
@@ -80,8 +79,7 @@ async function createScopeMap(tree, configFile) {
           "coverage/**",
         ],
       });
-  if (candidate)
-    files.push(...approvedFiles(".").filter((file) => file.endsWith(".svelte")));
+  files.push(...approvedFiles(".").filter((file) => file.endsWith(".svelte")));
   const owners = Object.create(null);
   for (const file of [...new Set(files)].sort(comparePaths)) {
     if (!existsSync(file)) continue;

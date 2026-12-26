@@ -118,13 +118,23 @@ test("replay preserves application selections, labels and named values", () => {
 });
 
 test("session responses drop opaque tokens and retain application fields", () => {
-  const data = { user: { token: "synthetic-marker", tokenCount: 2 } };
+  const data = {
+    user: { token: "synthetic-marker", tokenCount: 2 },
+    session: { id: "session-marker", user: { id: 7, name: "Example" }, token: "synthetic-marker", sessionToken: "opaque" },
+  };
   const body = Buffer.from(JSON.stringify(data)).toString("base64");
   assert.equal(containsCredential(JSON.stringify({ body })), true);
   assert.equal(containsCredential("Token: synthetic-marker"), true);
+  assert.equal(containsCredential(JSON.stringify({ session: { id: "session-marker" } })), true);
+  for (const key of ["sessionToken", "session_token", "session-token"]) {
+    const response = { session: { [key]: "opaque", user: { id: 7 } } };
+    assert.equal(containsCredential(JSON.stringify(response)), true);
+    assert.deepEqual(redactFixture(response), { session: { user: { id: 7 } } });
+  }
   const safe = redactFixture({ body });
   assert.deepEqual(JSON.parse(Buffer.from(safe.body, "base64")), {
     user: { tokenCount: 2 },
+    session: { user: { id: 7, name: "Example" } },
   });
   assert.equal(containsCredential(JSON.stringify(safe)), false);
   assert.equal(errorLine("token=synthetic-marker"), "[redacted]");

@@ -1,6 +1,7 @@
 if (import.meta.main && typeof window === 'undefined') {
 	const { test } = await import('node:test')
-	test.skip('Browser suite runs with vitest.matcher.config.mjs')
+	const { checkMatcher } = await import('./browser-checks.mjs')
+	test('Chromium screenshot matcher detects a single changed pixel', checkMatcher)
 } else {
 	const { expect, inject, test } = await import('vitest')
 	const { page } = await import('vitest/browser')

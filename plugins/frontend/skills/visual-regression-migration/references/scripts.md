@@ -38,7 +38,7 @@ Set `SKILL_DIR` to the installed skill directory (some hosts supply `CLAUDE_SKIL
 
 3. Make the packages resolvable from the copy: either keep the copy below a `node_modules` that has them, or, if authorized, install `playwright` and `storybook` (and the Vitest packages for Vitest runs) next to it. The copy's tests also import `msw`, `msw-storybook-addon` and `stylelint`.
 4. Set `VRT_PROJECT` to the candidate checkout. It must provide `svelte`. Resolve `sharp` and `postcss-scss` there or set `VRT_SHARP` and `VRT_SCSS_PARSER`, respectively.
-5. If permitted, run the copy's test suite with `VRT_PROJECT` set, from its `scripts/` folder: `node --test`. Check fixture permissions first. `pipeline.test.mjs` and `plan/tree-identity.test.mjs` create commits in test repositories.
+5. Check fixture permissions first. `pipeline.test.mjs` and `plan/tree-identity.test.mjs` create commits in test repositories. If permitted, run `node --test` from the copy’s `scripts/` with `VRT_PROJECT` set. Browser tests require `pnpm exec vitest` in that project and Playwright Chromium.
 
 Use Node 25 or newer for `import.meta.main` and the `Uint8Array` base64 methods.
 

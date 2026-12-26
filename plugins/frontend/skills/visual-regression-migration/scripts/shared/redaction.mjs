@@ -3,7 +3,7 @@ import { isUtf8 } from "node:buffer";
 import { writeFileSync } from "node:fs";
 
 const field =
-  "(?:password|passwd|api[_-]?key|client[_-]?secret|cookies?|set[-_]?cookies?2?|authorization|proxy-authorization|x-(?:auth|csrf|xsrf)[\\w-]*|x-api-key|x-access-token|jsessionid|session(?:[_-]?id)?|remember[-_]?me|(?:(?:access|refresh|auth)[_-]?)?token)";
+  "(?:password|passwd|api[_-]?key|client[_-]?secret|cookies?|set[-_]?cookies?2?|authorization|proxy-authorization|x-(?:auth|csrf|xsrf)[\\w-]*|x-api-key|x-access-token|jsessionid|session(?:[_-]?id)?|remember[-_]?me|(?:(?:access|refresh|auth|session)[_-]?)?token)";
 const privateField = new RegExp("^" + field + "$", "i");
 const headerContainer = /^(?:rawHeaders|headers)$/i;
 const assignment = new RegExp(
@@ -102,6 +102,13 @@ function privateHeader(item) {
   return typeof name === "string" && privateField.test(name);
 }
 
+function privateValue(name, value, parent, fixture) {
+  if (/^session$/i.test(parent) && /^(id|key|secret)$/i.test(name)) return true;
+  if (fixture && !headerContainer.test(parent) && /^session$/i.test(name) &&
+      value && typeof value === "object" && !Array.isArray(value)) return false;
+  return privateField.test(name);
+}
+
 function sanitize(value, key, fixture) {
   if (Array.isArray(value)) {
     if (!headerContainer.test(key)) {
@@ -123,12 +130,12 @@ function sanitize(value, key, fixture) {
     return Object.fromEntries(
       Object.entries(value)
         .filter(
-          ([name]) =>
+          ([name, item]) =>
             (fixture ||
               !/^(?:body|postData|requestBody|responseBody|fixtureBody|requestTrace|stack)$/i.test(
                 name,
               )) &&
-            !privateField.test(name) &&
+            !privateValue(name, item, key, fixture) &&
             !(
               name === "value" &&
               headerContainer.test(key) &&
@@ -262,7 +269,7 @@ export function containsCredential(text) {
     return Object.entries(item).some(
       ([name, child]) =>
         containsText(name) ||
-        (privateField.test(name) && Boolean(child)) ||
+        (privateValue(name, child, key, true) && Boolean(child)) ||
         inspect(child, name),
     );
   }

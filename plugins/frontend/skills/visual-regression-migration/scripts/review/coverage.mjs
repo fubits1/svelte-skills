@@ -87,7 +87,10 @@ export function counts(report, accepted = acceptedPairs(report)) {
   }
   const proven = new Set(
     pairs
-      .filter((pair) => reviewPassed(pair, categories[pair.key], report.threshold < 100))
+      .filter((pair) => {
+        const category = categories[pair.key];
+        return reviewPassed(pair, category === "accepted by owner" ? undefined : category, report.threshold < 100);
+      })
       .map((pair) => pair.key),
   );
   const components = Object.values(witnesses);

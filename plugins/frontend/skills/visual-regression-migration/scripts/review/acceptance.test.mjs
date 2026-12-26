@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { bindingFor } from "./acceptance.mjs";
 import { counts } from "./coverage.mjs";
+import { applyReviewResults } from "./review-result.mjs";
 import { captureInputsHash, digest } from "../shared/evidence.mjs";
 
 function attachment(name, file = name) {
@@ -55,10 +56,9 @@ function check(row, decision, pass, category) {
     witnesses: { Component: ["sample"] },
   };
   const stats = counts(report, decision ? { sample: decision } : {});
-  assert.deepEqual(
-    [stats.passed, stats.scopeCovered, stats.covered, stats.uiFail],
-    [pass, pass, pass, 2 - 2 * pass],
-  );
+  const proven = category === "accepted by owner" ? 0 : pass;
+  assert.deepEqual([stats.passed, stats.scopeCovered], [proven, proven]);
+  assert.deepEqual([stats.covered, stats.uiFail], [pass, 2 - 2 * pass]);
   assert.equal(stats.categories.sample, category);
 }
 
@@ -484,6 +484,29 @@ test("one differing pixel fails with its count visible", () => {
   const allowed = counts({ ...report, threshold: 99.9 }, {});
   assert.equal(allowed.passed, 1);
   assert.equal(allowed.uiFail, 1);
+});
+
+test("owner approval changes the review verdict without changing measured accuracy", () => {
+  for (const threshold of [99.9, 99.99]) {
+    const row = {
+      ...pair,
+      percent: 99.95,
+      passed: 99.95 >= threshold,
+      companions: { viewport: { blank: false, differing: 0, attachments: [reference, attachment("actual", "reference")] } },
+    };
+    const report = { proofVersion: 3, threshold, pairs: [row], witnesses: { Component: ["sample"] } };
+    const decisions = { sample: accepted };
+    const before = counts(report, {});
+    assert.equal(before.passed, Number(99.95 >= threshold));
+    assert.equal(before.scopeCovered, before.passed);
+    applyReviewResults(report, counts(report, decisions).categories, true);
+    const after = counts(report, decisions);
+    assert.equal(report.passed, 1);
+    assert.equal(after.passed, before.passed);
+    assert.equal(after.scopeCovered, before.scopeCovered);
+    assert.equal(after.uiFail, 0);
+    assert.equal(after.covered, 1);
+  }
 });
 
 test("Blank final recovery binds the reviewed initial phase", () => {

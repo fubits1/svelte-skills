@@ -459,6 +459,13 @@
     }
   });
 
+  await test("media negation survives line breaks and tabs", () => {
+    for (const gap of [" ", "\n", "\t"]) {
+      const rule = { type: "media", query: `not${gap}(width > 900px)` };
+      assert.equal(deriveWidths({ widths: [1000] }, [rule], {}).uncovered.length, 1);
+    }
+  });
+
   await test("nested media must match at the same width and medium", () => {
     const query = `print and (width >= ${narrow}px), screen and (width >= ${wide}px)`;
     const rule = { type: "media", query, media: [`(width < ${wide}px)`] };

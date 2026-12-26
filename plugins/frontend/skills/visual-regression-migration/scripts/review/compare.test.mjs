@@ -1,6 +1,7 @@
 if (import.meta.main && typeof window === "undefined") {
   const { test } = await import("node:test");
-  test.skip("Browser suite runs with vitest.compare.config.mjs");
+  const { checkReview } = await import("./browser-checks.mjs");
+  test("Chromium review rejects a changed pair and passes a match", checkReview);
   const { default: assert } = await import("node:assert/strict");
   const { registerHooks } = await import("node:module");
 

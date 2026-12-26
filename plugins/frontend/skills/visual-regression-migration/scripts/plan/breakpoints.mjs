@@ -38,7 +38,7 @@ function matches(query, width, medium, em, rem) {
 				['true', 'false', 'all', 'screen', 'print'].includes(token),
 				'Unresolved media condition: ' + query
 			)
-			return (token === 'true' || token === 'all' || token === medium) !== value.startsWith('not ')
+			return (token === 'true' || token === 'all' || token === medium) !== /^not\s/.test(value)
 		}
 		return expression
 			.trim()

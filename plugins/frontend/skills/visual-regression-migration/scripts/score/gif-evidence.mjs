@@ -151,6 +151,7 @@ export async function withGifPins(
   evidence,
   take,
   name,
+  masks = [],
 ) {
   const session = sessions.get(records);
   if (!session) return take();
@@ -163,6 +164,15 @@ export async function withGifPins(
   const handles = [];
   const inventory = async (install) => {
     const observed = [];
+    const masked = [];
+    for (const locator of masks) {
+      const matches = await locator.elementHandles();
+      handles.push(...matches);
+      for (const match of matches) {
+        const box = await match.boundingBox();
+        if (box) masked.push(box);
+      }
+    }
     for (const [frame, context] of session.page.frames().entries()) {
       const images = await context.locator("img:visible").elementHandles();
       handles.push(...images);
@@ -170,6 +180,13 @@ export async function withGifPins(
         const box = await handle.boundingBox();
         if (
           !box ||
+          masked.some(
+            (mask) =>
+              mask.x <= box.x &&
+              mask.y <= box.y &&
+              mask.x + mask.width >= box.x + box.width &&
+              mask.y + mask.height >= box.y + box.height,
+          ) ||
           (region &&
             (box.x >= region.x + region.width ||
               box.y >= region.y + region.height ||

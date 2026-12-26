@@ -340,6 +340,9 @@
       checkVisibility() {
         return this !== child || visible;
       }
+      closest() {
+        return null;
+      }
       querySelectorAll() {
         return this === child ? [] : [child];
       }
@@ -1210,7 +1213,7 @@
         scopeCalls++;
         assert.deepEqual(structuredClone(arg), {
           clip: side.entry.clip,
-          masks: side.entry.masks,
+          masks: [...side.entry.masks, 'svg:has([id^="__lottie_element"])'],
         });
       }
       return evaluate(fn, arg);

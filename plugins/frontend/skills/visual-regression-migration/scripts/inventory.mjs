@@ -36,11 +36,24 @@ function splitPaths(output) {
   return output.split("\0").filter(Boolean);
 }
 
+function approvedFiles(tree) {
+  if (!process.env.VRT_BASE_OVERRIDES) return [];
+  const files = [];
+  for (const entry of json(process.env.VRT_BASE_OVERRIDES)) {
+    if (entry.source !== "candidate-worktree" || entry.deleted || entry.modified) continue;
+    const file = entry.path;
+    assert(!path.isAbsolute(file) && !file.split("/").includes(".."), "Expected a project path");
+    if (existsSync(path.join(tree, file))) files.push(file);
+  }
+  return files;
+}
+
 async function loadConfig(tree, file) {
   return file ? (await import(pathToFileURL(path.resolve(tree, file)).href)).default : {};
 }
 
 async function createScopeMap(tree, configFile) {
+  const candidate = process.env.VRT_PROJECT && realpathSync(tree) === realpathSync(process.env.VRT_PROJECT);
   process.chdir(tree);
   const require = createRequire(path.resolve("package.json"));
   const { compile, preprocess } = require("svelte/compiler");
@@ -67,6 +80,8 @@ async function createScopeMap(tree, configFile) {
           "coverage/**",
         ],
       });
+  if (candidate)
+    files.push(...approvedFiles(".").filter((file) => file.endsWith(".svelte")));
   const owners = Object.create(null);
   for (const file of [...new Set(files)].sort(comparePaths)) {
     if (!existsSync(file)) continue;
@@ -162,6 +177,7 @@ export async function componentHasStyle(tree, file) {
 
 async function inventory(
   base,
+  overrides,
   candidate,
   baseMap,
   candidateMap,
@@ -203,6 +219,26 @@ async function inventory(
     git(tree, "ls-files", "-z", "--others", "--exclude-standard"),
   ))
     changed.add(file);
+
+  for (const file of approvedFiles(tree)) {
+    if (currentFiles.has(file)) continue;
+    currentFiles.add(file);
+    changed.add(file);
+  }
+
+  // Git compares the candidate with the revision, before approved baseline edits.
+  for (const file of new Set(overrides.map((entry) => entry.path))) {
+    const served = path.join(process.env.VRT_BASE, file);
+    const present = existsSync(served);
+    if (present) baseFiles.add(file);
+    else baseFiles.delete(file);
+    if (changed.has(file) || [...original.values()].includes(file)) continue;
+    if (
+      present !== currentFiles.has(file) ||
+      (present && !readFileSync(served).equals(readFileSync(path.join(tree, file))))
+    )
+      changed.add(file);
+  }
 
   for (const file of changed) {
     const oldFile = original.get(file) ?? file;
@@ -310,8 +346,9 @@ if (import.meta.main && args[0] === "--scopes") {
     baseRev + "^{commit}",
   ).trim();
   const workspace = mkdtempSync(path.join(path.dirname(output), ".inventory-"));
+  let identity;
   try {
-    identifyTree(baseTree, revision, path.join(workspace, "index"));
+    identity = identifyTree(baseTree, revision, path.join(workspace, "index"));
   } finally {
     rmSync(workspace, { recursive: true });
   }
@@ -319,6 +356,7 @@ if (import.meta.main && args[0] === "--scopes") {
     output,
     await inventory(
       revision,
+      identity.baseOverrides ?? [],
       tree,
       json(before),
       json(after),

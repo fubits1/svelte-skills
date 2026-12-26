@@ -491,7 +491,7 @@ test("Blank final recovery binds the reviewed initial phase", () => {
     ...pair,
     blank: true,
     differing: 0,
-    companions: { viewport: { ...viewport, differing: 0 } },
+    companions: { viewport: { ...viewport, differing: 0, blank: true } },
   };
   const row = { ...companionPair, phase: "initial", final };
   const binding = bindingFor(row);
@@ -501,6 +501,7 @@ test("Blank final recovery binds the reviewed initial phase", () => {
     { differing: 1 },
     { cropped: true },
     { companions: { viewport } },
+    { companions: { ...final.companions, overlay: final.companions.viewport } },
   ])
     assert.equal(
       bindingFor({ ...row, final: { ...final, ...invalid } }),

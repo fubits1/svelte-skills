@@ -573,11 +573,10 @@ export async function score(
 					final = { evidence: { ...result, notes, companions }, records }
 					continue
 				}
+				const blankCompanion = Object.values(companions).some((image) => image.blank)
 				const reason =
 					ownerProblem ??
-					(Object.values(companions).some((image) => image.blank)
-						? 'Blank companion capture'
-						: undefined) ??
+					(blankCompanion ? 'Blank companion capture' : undefined) ??
 					captureProblem ??
 					(result.blank
 						? 'Blank content box'
@@ -590,6 +589,7 @@ export async function score(
 				pairs.push({
 					key,
 					...result,
+					blank: result.blank || blankCompanion,
 					companions,
 					ownerEvidence,
 					notes,
@@ -610,7 +610,11 @@ export async function score(
 					candidateTree: candidate.record.treeHash
 				})
 				const pair = pairs.at(-1)
-				if (!reviewPassed(pair, reviewCategories([pair], decisions)[key], allowThreshold)) break
+				if (
+					reason &&
+					reason !== pixelProblem &&
+					!reviewPassed(pair, reviewCategories([pair], decisions)[key], allowThreshold)
+				) break
 
 				addWitnesses(
 					targets,

@@ -507,8 +507,7 @@
 
   test("record candidate MSW bytes, then deliver them through the worker reply port on both trees", async () => {
     const origin = "http://localhost";
-    const records = {};
-    async function capture(recording, localBody) {
+    async function capture(records, method, recording, localBody) {
       const realm = {
         Headers,
         Response,
@@ -560,9 +559,9 @@
       emit("MOCKING_ENABLED", {});
       const request = {
         id: "1",
-        method: "GET",
+        method,
         url: origin + "/api/items",
-        body: new ArrayBuffer(0),
+        body: new TextEncoder().encode(method === "GET" ? "" : '{"item":1,"token":"example"}').buffer,
       };
       const { promise, resolve } = Promise.withResolvers();
       const port = { postMessage: resolve };
@@ -587,10 +586,13 @@
       });
       return verify({ evaluate });
     }
-    const pin = await capture(true, "candidate content");
-    assert.equal(records.exchanges.length, 1);
-    assert.equal(await capture(false, "old base content"), pin);
-    assert.equal(await capture(false, "candidate content"), pin);
+    for (const method of ["GET", "POST"]) {
+      const records = {};
+      const pin = await capture(records, method, true, "candidate content");
+      assert.equal(records.exchanges.length, 1);
+      assert.equal(await capture(records, method, false, "old base content"), pin);
+      assert.equal(await capture(records, method, false, "candidate content"), pin);
+    }
   });
 }
 

@@ -837,7 +837,7 @@
       map,
       JSON.stringify(Object.fromEntries(files.map((file) => [file, []]))),
     );
-    const inventory = (name) =>
+    const inventory = (name, overrides = "") =>
       spawnSync(
         process.execPath,
         [
@@ -854,6 +854,7 @@
             ...process.env,
             VRT_PROJECT: candidate,
             VRT_BASE: base,
+            VRT_BASE_OVERRIDES: overrides,
             VRT_INPUTS: JSON.stringify(files),
           },
         },
@@ -879,6 +880,16 @@
     const dirty = inventory("dirty.json");
     assert.notEqual(dirty.status, 0, "edited base was accepted");
     assert.match(dirty.stderr, editedBase);
+    const overrides = path.join(folder, "overrides.json");
+    writeFileSync(overrides, JSON.stringify([{
+      path: files[1],
+      source: "owner-ruling",
+      sha256: digest(readFileSync(path.join(base, files[1]))),
+    }]));
+    const approved = inventory("approved.json", overrides);
+    assert.equal(approved.status, 0, approved.stderr);
+    const rows = JSON.parse(readFileSync(path.join(folder, "approved.json")));
+    assert.deepEqual(rows.map((row) => row.file), files);
     cpSync(path.join(base, files[1]), path.join(candidate, files[1]));
     writeFileSync(
       path.join(base, files[1]),
@@ -1469,6 +1480,7 @@
           const pair = await check(name + "-with-notes");
           assert.equal(pair.differing, 0);
           assert.equal(pair.passed, false);
+          assert.equal(pair.blank, name === "blank");
         }
         save(sidecar, { ...record, ok: false });
         assert.match(
@@ -1824,6 +1836,8 @@
               assert.equal(pair.phase, "initial", pair.reason);
               assert.equal(pair.final.companions.viewport.blank, true);
               assert.equal(pair.passed, true, pair.reason);
+              const { bindingFor } = await import("./review/acceptance.mjs");
+              assert.ok(bindingFor(pair)?.final);
             },
           );
           const file = path.join(right, "first.initial.json");
@@ -2365,6 +2379,8 @@
         assert.equal(report.pairs[0].passed, false);
         assert.equal(report.categories.icon, undefined);
         assert.equal(report.pairs[0].group, "Below accuracy threshold");
+        assert.deepEqual(report.witnesses[target.file], ["icon"]);
+        assert.deepEqual(report.uncovered, []);
         await assert.rejects(
           score(
             entry,

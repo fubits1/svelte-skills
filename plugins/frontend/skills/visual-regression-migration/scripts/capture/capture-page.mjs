@@ -1581,6 +1581,7 @@ export async function recordScreenshot(
       return shooter.screenshot(options);
     },
     name,
+    options.mask,
   );
 }
 
@@ -1655,6 +1656,7 @@ async function screenshotRegion(
           });
         },
         "underlay-" + records.main.stickyUnderlays.length,
+        options.mask,
       );
       assert.deepEqual(
         [underlay.readUInt32BE(16), underlay.readUInt32BE(20)],
@@ -1778,7 +1780,10 @@ async function captureStoryClip(
       page,
       id,
       async () => {
-        const scopeArgs = { masks: entry.masks, region: before.region };
+        const scopeArgs = {
+          masks: maskSelectors(entry.masks),
+          region: before.region,
+        };
         if (target !== witness) {
           await page.evaluate(collectScopes, { ...scopeArgs, witness: target });
         }
@@ -2221,8 +2226,12 @@ async function mapPixelDigest(png) {
 }
 
 // lottie-web draws its frames from JavaScript, which `animations: 'disabled'` does not stop.
-export function screenshotMasks(page, scheduled = []) {
-  const selectors = [...scheduled, 'svg:has([id^="__lottie_element"])'];
+function maskSelectors(scheduled = []) {
+  return [...scheduled, 'svg:has([id^="__lottie_element"])'];
+}
+
+export function screenshotMasks(page, scheduled) {
+  const selectors = maskSelectors(scheduled);
   return page
     .frames()
     .flatMap((frame) => selectors.map((selector) => frame.locator(selector)));
@@ -2874,7 +2883,7 @@ async function capturePageWithinDeadline(
     );
     const scopes = await page.evaluate(collectScopes, {
       clip: entry.clip,
-      masks: entry.masks,
+      masks: maskSelectors(entry.masks),
     });
     if (before.cropped) {
       notes.push({

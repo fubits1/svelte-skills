@@ -238,7 +238,7 @@ function phaseBinding(pair, allowBlank = false) {
 
   const companions = [];
   for (const [name, image] of Object.entries(pair.companions)) {
-    const binding = imageBinding(image);
+    const binding = imageBinding(image, allowBlank && pair.blank && name === "viewport");
     if (!binding) return;
 
     companions.push([name, binding]);

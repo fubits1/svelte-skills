@@ -622,7 +622,7 @@
       classList: ["panel"],
       querySelectorAll: () => [],
       isConnected: true,
-      closest: () => panel,
+      closest: (selector) => selector.includes("dialog") ? panel : null,
       contains: (hit) => hit === panel,
       getBoundingClientRect: () => ({
         left: -2 + offset,

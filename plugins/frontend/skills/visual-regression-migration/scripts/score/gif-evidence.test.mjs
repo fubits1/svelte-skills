@@ -215,6 +215,7 @@ function animatedGif(secondIndex, delay, loop) {
     expected,
     onScreenshot = () => {},
     name = "main",
+    mask = [],
   ) {
     const source = "https://capture.invalid/extensionless";
     let painted = current;
@@ -295,7 +296,7 @@ function animatedGif(secondIndex, delay, loop) {
       return painted;
     };
     const { recordScreenshot } = await import("../capture/capture-page.mjs");
-    const png = await recordScreenshot(page, target, {}, records, name);
+    const png = await recordScreenshot(page, target, { mask }, records, name);
     assert.equal(painted, current);
     return { png, record: side(records[name].gifPins) };
   }
@@ -353,6 +354,20 @@ function animatedGif(secondIndex, delay, loop) {
       capture(changed, staticImage, expected, assert.fail),
       /GIF source differs/,
     );
+  });
+
+  test("only fully masked GIFs can be absent from the recording", async () => {
+    const replay = (width) => {
+      const mask = {
+        boundingBox: () => ({ x: 0, y: 0, width, height: 3 }),
+        dispose() {},
+      };
+      return capture(bytes, staticImage, {}, undefined, "main", [
+        { elementHandles: () => [mask] },
+      ]);
+    };
+    await assert.rejects(replay(1.5), /GIF source differs/);
+    assert.deepEqual((await replay(2)).record.shotGeometry.main.gifPins, []);
   });
 
   test("a missing recording manifest cannot establish a GIF source mismatch", async () => {

@@ -24,7 +24,7 @@
 
 - Check browser launch permissions in the pilot. If macOS registration aborts in a sandbox, retain the launch error and use an authorized test environment. Report which captures remain missing.
 - Cap worker counts and use low priority (`nice`) when supported. Measure machine-wide load during a pilot, including the user's applications, before choosing concurrency.
-- A build entry that lacks the app's WebSocket upgrade proxy answers 502 on both trees, live-data panels never open, and the pair can still match. Serve each app with the project's production start command.
+- App replay verifies HTTP fixtures only. WebSockets stay live. Isolate or mock socket traffic before opening the app. Use the project’s production start command and check the upgrade proxy on both trees. Matching 502s can hide missing live-data panels.
 - Test non-ASCII names in the pilot when present. If the driver rejects a key, isolate it and retain the original ID and error in the schedule.
 - A page that sends requests on timers is answered at once by replay, so replay idle detection must wait for the recorded request counts; a fixed quiet window ends before the timer fires.
 - Storybook can load the stylesheets in a different order than the app, for example a vendor reset sheet loaded after the global stylesheet. Read the computed style and the winning rule on both builds before calling a heading difference a regression, and fix the cause at the layer that owns the stylesheet order, never by copying global rules into components.

@@ -270,6 +270,9 @@ function observeStoryWorker({
               .then(({ answer, error }) => {
                 if (error) throw error;
 
+                // Match the recorded request after redaction, but hash the response the worker delivers.
+                reply.label = answer.label;
+                reply.request = Uint8Array.fromBase64(answer.request);
                 const bytes =
                   answer.body === null
                     ? null
@@ -331,7 +334,7 @@ function observeStoryWorker({
         }));
       }
       reply.digest = Promise.all([
-        hash(payload.request.body),
+        hash(reply.request ?? payload.request.body),
         bytes ? bytes.then(hash) : hash(observed),
       ]).then(
         ([request, body]) => [reply.label, request, response.status, body],

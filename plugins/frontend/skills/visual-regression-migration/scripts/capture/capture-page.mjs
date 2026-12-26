@@ -58,11 +58,16 @@ export async function installMapExclusion(context, entry) {
           document.documentElement.append(style);
         }
       };
-      new MutationObserver(install).observe(document, {
+      const observer = new MutationObserver(install);
+      observer.observe(document, {
         subtree: true,
         childList: true,
       });
       install();
+      document.__vrtRemoveMapExclusion = () => {
+        observer.disconnect();
+        style.remove();
+      };
     };
   }, entryMapStyle(entry));
 }
@@ -2621,6 +2626,67 @@ async function capturePageWithinDeadline(
     entry.kind === "story" ? url.searchParams.get("id") : undefined;
   if (storyId && entry.waitForLoading) await waitForAppLoading(page, evidence);
 
+  return retryCapture(
+    () =>
+      capturePair({
+        page,
+        entry,
+        storyId,
+        expectedUrl,
+        screenshotPath,
+        initialViewport,
+        waitForIdle,
+        evidence,
+        records,
+        saveMapPaintFrame,
+      }),
+    /API activity changed during screenshot/,
+    async () => {
+      for (const frame of page.frames()) {
+        await frame.evaluate(() => document.__vrtRemoveMapExclusion?.());
+      }
+      if (!isDeepStrictEqual(page.viewportSize(), initialViewport)) {
+        await resizeCaptureViewport(page, initialViewport, evidence);
+      }
+      await page.evaluate(restoreNativeLayout);
+      await page.evaluate(({ scrollX, scrollY }) => {
+        window.scrollTo({ left: scrollX, top: scrollY, behavior: "instant" });
+      }, records.viewport.window);
+    },
+  );
+}
+
+async function retryCapture(capture, retryable, reset) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await capture();
+    } catch (error) {
+      if (attempt >= 3 || !retryable.test(error.message)) throw error;
+      await reset();
+      await delay(100 * 2 ** attempt);
+    }
+  }
+}
+
+function restoreNativeLayout() {
+  document.__vrtCaptureExtent?.remove();
+  delete document.__vrtCaptureOffset;
+  delete document.__vrtCaptureShortfall;
+  document.__vrtRewrites.restore();
+}
+
+async function capturePair({
+  page,
+  entry,
+  storyId,
+  expectedUrl,
+  screenshotPath,
+  initialViewport,
+  waitForIdle,
+  evidence,
+  records,
+  saveMapPaintFrame,
+}) {
   const expanded = await page.evaluateHandle(() => new Set());
   if (storyId && entry.clip === "dialog[open]" && !entry.captureAt) {
     await page
@@ -2628,7 +2694,6 @@ async function capturePageWithinDeadline(
       .last()
       .waitFor({ state: "visible" });
   }
-  let nativeSticky;
   if (entry.kind !== "story") {
     try {
       await page.waitForFunction((all) => {
@@ -2670,6 +2735,7 @@ async function capturePageWithinDeadline(
       throw error;
     }
   }
+  const requestsAtStart = await waitForIdle?.();
   if (entry.retainViewport) {
     const measured = await page.evaluate(measureStory, { viewportOnly: true });
     evidence.viewport = {
@@ -2677,7 +2743,7 @@ async function capturePageWithinDeadline(
       cropped: measured.cropped,
     };
   }
-  nativeSticky = await retainScheduledViewport(
+  const nativeSticky = await retainScheduledViewport(
     page,
     entry,
     storyId,
@@ -2726,7 +2792,15 @@ async function capturePageWithinDeadline(
   const viewportWidth = await page.evaluate(() => innerWidth);
   assert.equal(viewportWidth, entry.width, "Viewport missed its planned width");
   const storyClip = entry.kind === "story" && entry.clip;
-  if (entry.clip && !storyClip) await page.locator(entry.clip).scrollIntoViewIfNeeded();
+  if (entry.clip && !storyClip) {
+    const clip = page.locator(entry.clip);
+    await clip.evaluate(function rememberClipScroll(element) {
+      for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+        document.__vrtRewrites.rememberScroll(parent);
+      }
+    });
+    await clip.scrollIntoViewIfNeeded();
+  }
 
   const checkTerminal = async () => {
     if (entry.protected?.marker) {
@@ -2827,7 +2901,7 @@ async function capturePageWithinDeadline(
     return result;
   }
   const captureApp = async () => {
-    const requestsAtStart = await waitForIdle?.();
+    await waitForIdle?.();
     const selector = entry.content ?? entry.terminal ?? entry.clip;
     assert(selector, "Missing selector for the intended visible content");
     const target = page.locator(selector);
@@ -2975,32 +3049,21 @@ async function capturePageWithinDeadline(
       notes,
     };
   };
-  try {
-    for (let attempt = 0; ; attempt++) {
-      const priorNotes = notes.length;
-      try {
-        return await captureApp();
-      } catch (error) {
-        if (
-          attempt >= 3 ||
-          !/Content geometry changed during screenshot|Target state changed during screenshot|API activity changed during screenshot/.test(
-            error.message,
-          )
-        ) {
-          throw error;
-        }
-        notes.length = priorNotes;
-        await delay(100 * 2 ** attempt);
-      }
-    }
-  } finally {
-    await nativeSticky?.dispose();
-  }
+  const priorNotes = notes.length;
+  return retryCapture(
+    captureApp,
+    /Content geometry changed during screenshot|Target state changed during screenshot/,
+    () => {
+      notes.length = priorNotes;
+    },
+  ).finally(() => nativeSticky?.dispose());
 }
 
 // Evaluated in the page. Only the harness calls these writers.
 export function installRewriteJournal() {
   const entries = [];
+  const undo = [];
+  const offsets = new Map();
   function path(element) {
     const parts = [];
     for (
@@ -3019,8 +3082,15 @@ export function installRewriteJournal() {
     }
     return parts.join(" > ");
   }
+  function rememberScroll(element) {
+    if (!offsets.has(element)) {
+      offsets.set(element, { left: element.scrollLeft, top: element.scrollTop });
+    }
+  }
   function record(element, property, change) {
     const style = element.style;
+    const addedStyle = element.getAttribute?.("style") === null;
+    rememberScroll(element);
     const properties =
       property === "inset"
         ? ["inset", "top", "right", "bottom", "left"]
@@ -3030,6 +3100,14 @@ export function installRewriteJournal() {
       style.getPropertyPriority(name),
     ]);
     change();
+    undo.push(() => {
+      for (const [index, name] of properties.entries()) {
+        style.setProperty(name, ...before[index]);
+      }
+      if (addedStyle && element.getAttribute("style") === "") {
+        element.removeAttribute("style");
+      }
+    });
     const elementPath = path(element);
     for (const [index, name] of properties.entries()) {
       const [oldValue, oldPriority] = before[index];
@@ -3054,6 +3132,17 @@ export function installRewriteJournal() {
   document.__vrtRewrites = {
     entries,
     record,
+    rememberScroll,
+    restore() {
+      while (undo.length) undo.pop()();
+      entries.length = 0;
+      for (const [element, { left, top }] of offsets) {
+        if (element.scrollLeft !== left || element.scrollTop !== top) {
+          element.scrollTo({ left, top, behavior: "instant" });
+        }
+      }
+      offsets.clear();
+    },
     set(element, property, value, priority = "important") {
       record(element, property, () =>
         element.style.setProperty(property, value, priority),

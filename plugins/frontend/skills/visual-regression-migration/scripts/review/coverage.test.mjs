@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
-import { counts } from "./coverage.mjs";
+import { componentCoverage, counts } from "./coverage.mjs";
 
 test("legacy decisions cannot prove a pair or cover a component", (t) => {
   const previous = process.env.VRT_ACCEPTED;
@@ -66,4 +66,17 @@ test("a scheduled nonblank pair covers its component even when pixels differ", (
   assert.equal(result.covered, 2);
   assert.equal(result.scopeCovered, 1);
   assert.equal(result.uiFail, 6);
+});
+
+test("schedule attribution cannot rescue an invalid capture or target state", () => {
+  const pairs = [
+    { key: "loading", blank: false, reason: "Different or unknown target state" },
+    { key: "cut", blank: false, reason: "Capture problem noted or evidence missing" },
+    { key: "scroll", blank: false, reason: "Companion capture pixels differ" },
+  ];
+  const witnesses = { Card: [], List: [] };
+  const attributions = { Card: ["loading", "cut"], List: ["scroll"] };
+  const [card, list] = componentCoverage({ pairs, witnesses, attributions }, {});
+  assert.equal(card.evidence, undefined);
+  assert.equal(list.evidence, "scroll");
 });

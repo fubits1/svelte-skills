@@ -152,6 +152,17 @@ export function identifyTree(tree, expectedCommit, workspace) {
   }
   const paths = ["--", ...inputs, ...excluded];
   const names = (flags) => git(flags).toString().split("\0").filter(Boolean);
+  function selectedIndex() {
+    const staged = git(["ls-files", "--stage", "-z", ...paths]);
+    const gitlink = staged.toString().split("\0").find((entry) => entry.startsWith("160000 "));
+    if (gitlink) {
+      assert.fail(
+        "Unsupported gitlink in render inputs: " + gitlink.slice(gitlink.indexOf("\t") + 1),
+      );
+    }
+    return digest(staged);
+  }
+  let index = selectedIndex();
   if (!copy) {
     for (const entry of names(["ls-files", "-v", "-z", ...paths])) {
       assert(
@@ -257,6 +268,7 @@ export function identifyTree(tree, expectedCommit, workspace) {
     git(["read-tree", "--empty"]);
     git(["add", "-A", "-f", ...paths]);
     assert(git(["ls-files", "-z"]).length, "Plain copy has no selected inputs");
+    index = selectedIndex();
   }
   let baseOverrides;
   if (!candidate) {
@@ -379,7 +391,6 @@ export function identifyTree(tree, expectedCommit, workspace) {
       "Base inputs differ from BASE_REV: " + unlisted.join(", "),
     );
   }
-  const index = digest(git(["ls-files", "--stage", "-z", ...paths]));
   const untracked = copy
     ? []
     : git(["ls-files", "--others", "-z", ...paths])

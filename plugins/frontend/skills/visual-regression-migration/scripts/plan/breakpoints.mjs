@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, globSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
+import { parseComponentStyle } from '../inventory.mjs'
 
 const stylesheet = /\.(?:svelte|css|scss|pcss|postcss)$/i
 const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/gm
@@ -84,20 +85,29 @@ function files(root, inputs) {
 	return result
 }
 
-function styleBlocks(source, require) {
-	// Let PostCSS parse SCSS. Keep source offsets intact for the Svelte parser.
-	const masked = source.replace(
+async function styleBlocks(tree, file, source) {
+	if (!source) return []
+
+	// PostCSS needs the raw SCSS and Git line numbers even when preprocessing moves the style tag.
+	const blocks = []
+	const marked = source.replace(
 		/(<style\b[^>]*>)([\s\S]*?)(?=<\/style\s*>)/gi,
-		(_, tag, body) => tag + ' '.repeat(body.length)
+		(_, tag, body, index) => {
+			const offset = source.slice(0, index + tag.length).split('\n').length - 1
+			blocks.push([body, offset])
+			return tag.slice(0, -1) + ' data-vrt-block=' + blocks.length + '>' + body
+		}
 	)
-	const { css } = require('svelte/compiler').parse(masked, { modern: true, loose: true })
+	const css = await parseComponentStyle(tree, file, marked, { loose: true })
 	if (!css) return []
 
-	const { start, end } = css.content
-	return [[source.slice(start, end), source.slice(0, start).split('\n').length - 1]]
+	const marker = css.attributes.find((attribute) => attribute.name === 'data-vrt-block')
+	const block = blocks[Number(marker?.value[0].data) - 1]
+	assert(block, 'Cannot locate original style block in ' + file)
+	return [block]
 }
 
-export function changedQueries(base, candidate, inputs) {
+export async function changedQueries(base, candidate, inputs) {
 	const require = createRequire(path.resolve(candidate, 'package.json'))
 	const parser = require(process.env.VRT_SCSS_PARSER || 'postcss-scss')
 	const found = []
@@ -120,7 +130,9 @@ export function changedQueries(base, candidate, inputs) {
 				Number(match[1 + side * 2]),
 				Number(match[2 + side * 2] ?? 1)
 			])
-			const blocks = file.endsWith('.svelte') ? styleBlocks(source, require) : [[source, 0]]
+			const blocks = file.endsWith('.svelte')
+				? await styleBlocks(side === 0 ? base : candidate, file, source)
+				: [[source, 0]]
 			for (const [css, offset] of blocks) {
 				const hit = (start, end) =>
 					changed.some(

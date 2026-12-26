@@ -1,12 +1,28 @@
+import { gitTestEnv, initRepository } from "../shared/isolate-git.mjs";
+
 {
   const { default: assert } = await import("node:assert/strict");
-  const { default: childProcess } = await import("node:child_process");
+  const { default: childProcess, execFileSync } = await import("node:child_process");
   const { default: fs } = await import("node:fs");
   const { syncBuiltinESMExports } = await import("node:module");
   const { default: path } = await import("node:path");
   const { default: test } = await import("node:test");
   const { digest } = await import("../shared/evidence.mjs");
   const { identifyTree } = await import("./tree-identity.mjs");
+
+  function syncMocks(t) {
+    syncBuiltinESMExports();
+    t.after(() => {
+      t.mock.restoreAll();
+      syncBuiltinESMExports();
+    });
+  }
+
+  function probeDirectory(t) {
+    const probe = fs.mkdtempSync(path.join(import.meta.dirname, "probe-"));
+    t.after(() => fs.rmSync(probe, { recursive: true }));
+    return fs.realpathSync(probe);
+  }
 
   function baseWithChange(t, file, baseBytes = Buffer.from([0, 255, 10]), tag = "H") {
     const project = process.cwd();
@@ -25,7 +41,7 @@
       [path.join(project, file), bytes],
     ]);
     t.mock.property(process, "env", {
-      ...process.env,
+      ...gitTestEnv(),
       VRT_PROJECT: project,
       VRT_INPUTS: JSON.stringify([file]),
       VRT_BASE_OVERRIDES: manifest,
@@ -70,11 +86,7 @@
           assert.fail("Unexpected git operation " + operation);
       }
     });
-    syncBuiltinESMExports();
-    t.after(() => {
-      t.mock.restoreAll();
-      syncBuiltinESMExports();
-    });
+    syncMocks(t);
     return {
       identify: () => identifyTree(base, "revision").baseOverrides,
       files,
@@ -202,39 +214,57 @@
     });
     assert.throws(identify, /duplicate base override/);
   });
-}
 
-{
-  const { default: assert } = await import("node:assert/strict");
-  const { execFileSync } = await import("node:child_process");
-  const { default: fs } = await import("node:fs");
-  const { syncBuiltinESMExports } = await import("node:module");
-  const { default: path } = await import("node:path");
-  const { default: test } = await import("node:test");
-  const { digest } = await import("../shared/evidence.mjs");
-  const { identifyTree } = await import("./tree-identity.mjs");
+  test("Git fixture writes stay in the probe when a caller sets GIT_INDEX_FILE", (t) => {
+    const probe = probeDirectory(t);
+    const callerIndex = path.join(probe, "caller-index");
+    t.mock.property(process, "env", {
+      ...gitTestEnv(),
+      GIT_INDEX_FILE: callerIndex,
+    });
+    const git = initRepository(probe);
+    git("read-tree", "--empty");
+    assert(fs.existsSync(path.join(probe, ".git", "index")));
+    assert(!fs.existsSync(callerIndex));
+    assert.equal(process.env.GIT_INDEX_FILE, callerIndex);
+  });
+
+  test("a selected gitlink invalidates the tree even when Git reports no changes", (t) => {
+    const tree = probeDirectory(t);
+    const git = initRepository(tree);
+    const revision = git("hash-object", ".git/config").toString().trim();
+    fs.writeFileSync(
+      path.join(tree, ".gitmodules"),
+      '[submodule "theme"]\n\tpath = src/theme\n',
+    );
+    git("config", "submodule.theme.ignore", "all");
+    git("update-index", "--add", "--cacheinfo", "160000", revision, "src/theme");
+    assert.equal(git("diff", "--cached", "--name-only", "--", "src").length, 0);
+    assert.equal(
+      git("diff", "--cached", "--ignore-submodules=none", "--name-only", "--", "src").toString(),
+      "src/theme\n",
+    );
+    t.mock.property(process, "env", {
+      ...gitTestEnv(),
+      VRT_PROJECT: tree,
+      VRT_INPUTS: '["src"]',
+    });
+    t.mock.method(childProcess, "execFileSync", (command, args, options) =>
+      args.includes("HEAD^{commit}")
+        ? Buffer.from(revision)
+        : execFileSync(command, args, options),
+    );
+    syncMocks(t);
+    assert.throws(
+      () => identifyTree(tree, revision),
+      /Unsupported gitlink.*src\/theme/,
+    );
+  });
 
   test("base worktree ruling pins served bytes and preserves commit provenance", (t) => {
-    const probe = fs.mkdtempSync(path.join(import.meta.dirname, "probe-"));
-    t.after(() => fs.rmSync(probe, { recursive: true }));
-    const tree = fs.realpathSync(probe);
+    const tree = probeDirectory(t);
     const file = "package.json";
-    const git = (...args) =>
-      execFileSync("git", [
-        "-C",
-        tree,
-        "--no-optional-locks",
-        "-c",
-        "user.name=Test Author",
-        "-c",
-        "user.email=author@example.invalid",
-        "-c",
-        "commit.gpgsign=false",
-        "-c",
-        "core.hooksPath=/dev/null",
-        ...args,
-      ]);
-    git("init", "--quiet");
+    const git = initRepository(tree);
     for (const version of ["1.0.0", "1.0.1"]) {
       fs.writeFileSync(
         path.join(tree, file),
@@ -273,13 +303,9 @@
     t.mock.method(fs, "readFileSync", (name, ...args) =>
       name === manifest ? JSON.stringify(entries) : read(name, ...args),
     );
-    syncBuiltinESMExports();
-    t.after(() => {
-      t.mock.restoreAll();
-      syncBuiltinESMExports();
-    });
+    syncMocks(t);
     t.mock.property(process, "env", {
-      ...process.env,
+      ...gitTestEnv(),
       VRT_PROJECT: path.dirname(tree),
       VRT_INPUTS: JSON.stringify([file]),
       VRT_BASE_OVERRIDES: manifest,
@@ -309,36 +335,22 @@
     else
       assert.throws(() => identify(current), /Base override SHA-256 mismatch/);
   });
-}
-
-{
-  const { default: assert } = await import("node:assert/strict");
-  const { default: childProcess } = await import("node:child_process");
-  const { default: fs } = await import("node:fs");
-  const { syncBuiltinESMExports } = await import("node:module");
-  const { default: path } = await import("node:path");
-  const { default: test } = await import("node:test");
-  const { identifyTree } = await import("./tree-identity.mjs");
 
   test("a stalled tree identity command times out and releases the capture process", (t) => {
-    const probe = fs.mkdtempSync(path.join(import.meta.dirname, "probe-"));
-    t.after(() => fs.rmSync(probe, { recursive: true }));
-    childProcess.execFileSync("git", ["-C", probe, "init", "--quiet"]);
-    const tree = fs.realpathSync(probe);
-    const previous = {
-      VRT_PROJECT: process.env.VRT_PROJECT,
-      VRT_INPUTS: process.env.VRT_INPUTS,
-    };
-    process.env.VRT_PROJECT = tree;
-    process.env.VRT_INPUTS = '["src"]';
-    const execute = childProcess.execFileSync;
-    const stub = t.mock.method(
+    const tree = probeDirectory(t);
+    initRepository(tree);
+    t.mock.property(process, "env", {
+      ...gitTestEnv(),
+      VRT_PROJECT: tree,
+      VRT_INPUTS: '["src"]',
+    });
+    t.mock.method(
       childProcess,
       "execFileSync",
       (command, args, options) => {
         assert.equal(command, "git");
         // Shorten the production deadline. The child also exits independently if the deadline regresses.
-        return execute(
+        return execFileSync(
           process.execPath,
           ["-e", 'process.on("SIGTERM", () => {}); setTimeout(() => {}, 500)'],
           {
@@ -349,19 +361,10 @@
         );
       },
     );
-    syncBuiltinESMExports();
-    try {
-      assert.throws(() => identifyTree(tree, "", ""), {
-        code: "ETIMEDOUT",
-        signal: "SIGKILL",
-      });
-    } finally {
-      stub.mock.restore();
-      syncBuiltinESMExports();
-      for (const [key, value] of Object.entries(previous)) {
-        if (value === undefined) delete process.env[key];
-        else process.env[key] = value;
-      }
-    }
+    syncMocks(t);
+    assert.throws(() => identifyTree(tree, "", ""), {
+      code: "ETIMEDOUT",
+      signal: "SIGKILL",
+    });
   });
 }

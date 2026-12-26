@@ -17,6 +17,7 @@
   const { default: path } = await import("node:path");
   const { createInterface } = await import("node:readline");
   const { test } = await import("node:test");
+  const { initRepository } = await import("./shared/isolate-git.mjs");
   const { digest, installFixtures, readSeedAnswers } =
     await import("./capture/fixtures.mjs");
   const { identifyStoryHarness, identifyTree } =
@@ -112,16 +113,22 @@
     assert.deepEqual(stylesheetEvidence(css).imports, ["theme.css", "card.css", "print.css"]);
   });
 
+  function configureMarkup(tree, token) {
+    writeFileSync(path.join(tree, "tokens.json"), JSON.stringify({ token }));
+    writeFileSync(path.join(tree, "svelte.config.mjs"),
+      `import { readFileSync } from "node:fs";
+      const { token } = JSON.parse(readFileSync("./tokens.json", "utf8"));
+      export default { preprocess: { markup: ({ content }) => ({
+        code: content.replace(token, "\\nname.toUpperCase()")
+      }) } }`);
+  }
+
   await test("inventory applies the candidate markup preprocessor before parsing", async (t) => {
     const { componentHasStyle } = await import("./inventory.mjs");
     const tree = workspace(t);
     const harness = process.cwd();
     writeFileSync(path.join(tree, "Card.svelte"), "<p>{UPPER name}</p><style>p{color:red}</style>");
-    writeFileSync(path.join(tree, "tokens.json"), '{"UPPER name":"name.toUpperCase()"}');
-    writeFileSync(path.join(tree, "svelte.config.mjs"),
-      `import { readFileSync } from "node:fs";
-      const tokens = JSON.parse(readFileSync("./tokens.json", "utf8"));
-      export default { preprocess: { markup: ({ content }) => ({ code: content.replace("UPPER name", tokens["UPPER name"]) }) } }`);
+    configureMarkup(tree, "UPPER name");
     t.mock.property(process, "env", { ...process.env, VRT_SVELTE_CONFIG: "svelte.config.mjs" });
     assert.equal(await componentHasStyle(tree, "Card.svelte"), true);
     assert.equal(process.cwd(), harness);
@@ -142,17 +149,42 @@
     assert.ok(probes.every((probe) => probe.length <= 1));
   });
 
-  await test("Svelte query extraction ignores examples inside scripts", (t) => {
+  await test("Svelte query extraction keeps original lines after markup preprocessing", async (t) => {
+    const base = workspace(t);
+    const candidate = workspace(t);
+    const harness = process.cwd();
+    t.mock.property(process, "env", {
+      ...process.env,
+      VRT_SCSS_PARSER: resolveScssParser(),
+      VRT_SVELTE_CONFIG: "svelte.config.mjs",
+    });
+    for (const [tree, width] of [[base, 700], [candidate, 500]]) {
+      configureMarkup(tree, "UPPER name" + width);
+      writeFileSync(path.join(tree, "Card.svelte"), `<p>{UPPER name${width}}</p>
+        <style lang="scss">
+          @media (max-width: 900px) { p { color: red } }
+          @media (max-width: ${width}px) { p { color: blue } }
+        </style>`);
+    }
+    const rules = await changedQueries(base, candidate, ["Card.svelte"]);
+    assert.deepEqual(rules.map(({ side, query }) => [side, query]), [
+      ["base", "(max-width: 700px)"],
+      ["candidate", "(max-width: 500px)"],
+    ]);
+    assert.equal(process.cwd(), harness);
+  });
+
+  await test("Svelte query extraction ignores examples inside scripts", async (t) => {
     const candidate = workspace(t);
     t.mock.property(process, "env", { ...process.env, VRT_SCSS_PARSER: resolveScssParser() });
     writeFileSync(path.join(candidate, "Card.svelte"), `
       <script>const sample = '<style>@media (orientation: landscape) { p { color: red } }</style>'</script>
       <style lang="scss">$color: red; @media (max-width: 700px) { p { color: $color } }</style>`);
-    const rules = changedQueries(workspace(t), candidate, ["Card.svelte"]);
+    const rules = await changedQueries(workspace(t), candidate, ["Card.svelte"]);
     assert.deepEqual(rules.map((rule) => rule.query), ["(max-width: 700px)"]);
   });
 
-  await test("multiline media and container changes include nested queries", (t) => {
+  await test("multiline media and container changes include nested queries", async (t) => {
     const base = workspace(t);
     const candidate = workspace(t);
     t.mock.property(process, "env", { ...process.env, VRT_SCSS_PARSER: resolveScssParser() });
@@ -164,7 +196,7 @@
         }`;
         writeFileSync(path.join(folder, "card.css"), css);
       }
-      const queries = changedQueries(base, candidate, ["card.css"]);
+      const queries = await changedQueries(base, candidate, ["card.css"]);
       const nested = queries.filter((rule) => rule.query === "(max-width: 600px)");
       assert.deepEqual(nested.map((rule) => rule.side), ["base", "candidate"]);
       if (outer.startsWith("@container")) {
@@ -493,26 +525,9 @@
 
   function probeRepository(t) {
     const tree = realpathSync(workspace(t));
-    const prefix = [
-      "-C",
-      tree,
-      "--no-optional-locks",
-      "-c",
-      "user.name=Test Author",
-      "-c",
-      "user.email=author@example.invalid",
-      "-c",
-      "commit.gpgsign=false",
-      "-c",
-      "core.hooksPath=/dev/null",
-    ];
-    const git = (...args) =>
-      execFileSync("git", [...prefix, ...args], {
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-      }).trim();
-    const show = (name) => execFileSync("git", [...prefix, "show", name]);
-    git("init", "--quiet");
+    const execute = initRepository(tree);
+    const git = (...args) => execute(...args).toString("utf8").trim();
+    const show = (name) => execute("show", name);
     function commit(files, message) {
       for (const [name, content] of Object.entries(files)) {
         mkdirSync(path.dirname(path.join(tree, name)), { recursive: true });

@@ -56,8 +56,8 @@ git -C "$REPO" worktree add --detach "$PROJECT" "$CANDIDATE_REV"
 git -C "$BASE" rev-parse HEAD
 git -C "$PROJECT" rev-parse HEAD
 git -C "$REPO" diff --name-status --find-renames "$BASE_REV" "$CANDIDATE_REV"
-export VRT_PROJECT="$PROJECT"
-export VRT_BASE="$BASE"
+export VRT_PROJECT="$PROJECT" VRT_BASE="$BASE"
+export VRT_SVELTE_CONFIG=svelte.config.mjs
 export VRT_INPUTS='["src","static",".storybook","package.json","pnpm-lock.yaml","vite.config.ts","svelte.config.mjs"]'
 df -h "$RUN"
 ```
@@ -73,9 +73,9 @@ For each Storybook build, the operator passes `--config-dir .storybook` from tha
 Build each scope map with that tree's compiler config. The map lists unique visible class tokens per component path. Check the tokens in the pilot, and use a stable visible marker when a token is absent or shared.
 
 ```sh
-node scripts/inventory.mjs --scopes "$BASE" "$RUN/base-scopes.json" svelte.config.mjs
-node scripts/inventory.mjs --scopes "$PROJECT" "$RUN/candidate-scopes.json" svelte.config.mjs
-VRT_SVELTE_CONFIG=svelte.config.mjs node scripts/inventory.mjs "$BASE_REV" "$PROJECT" "$RUN/base-scopes.json" "$RUN/candidate-scopes.json" "$RUN/targets.json" "$RUN/impact.json"
+node scripts/inventory.mjs --scopes "$BASE" "$RUN/base-scopes.json" "$VRT_SVELTE_CONFIG"
+node scripts/inventory.mjs --scopes "$PROJECT" "$RUN/candidate-scopes.json" "$VRT_SVELTE_CONFIG"
+node scripts/inventory.mjs "$BASE_REV" "$PROJECT" "$RUN/base-scopes.json" "$RUN/candidate-scopes.json" "$RUN/targets.json" "$RUN/impact.json"
 ```
 
 `impact.json` maps each changed shared input to its traced consumers, for example `{"src/theme.css":["src/Card.svelte","src/Menu.svelte"]}`. Every changed Svelte component enters the inventory, including markup-only edits. To exclude targets, pass a further JSON file mapping exact target paths to nonempty reasons after the impact file (`{}` for a component-only diff). The score report lists them under `exclusions`. When the migration's history holds an intermediate change that the endpoint diff lacks, add its targets with verified scope arrays to a new inventory file and use it for controls and scoring.
@@ -155,7 +155,7 @@ A navigation-destroyed or incomplete row remains failed. Keep Vite stdout and st
 
 ## Bundled offline scoring
 
-Freeze `$RUN/accepted.json` (`{}` initially). After scoring, run `node scripts/owner-review.mjs` with `VRT_REPORT` set below and `VRT_ACCEPTED` pointing to a writable copy. Keep the link private. To rescore, freeze that copy, substitute its path and a fresh output directory below, then restart the watch and Vitest with those same decisions.
+Freeze `$RUN/accepted.json` (`{}` initially). After scoring, run `node scripts/owner-review.mjs` with `VRT_REPORT` set below and `VRT_ACCEPTED` pointing to a writable copy. Keep the link private. To withdraw a stale approval with missing evidence, stop the review server and remove that key from the writable copy. To rescore, freeze that copy, substitute its path and a fresh output directory below, then restart the watch and Vitest with those same decisions.
 
 Score the full plan, including unsupported rows, with comma-separated capture directories per side. Captures without state, note or content-box sidecar evidence stay unproven. The default is exact equality. Only for a pre-agreed lower threshold, append the percentage and `--allow-threshold`, for example `99.9 --allow-threshold`.
 

@@ -25,6 +25,12 @@ export function acceptedPairs(report) {
   return JSON.parse(readFileSync(file, "utf8"));
 }
 
+const pixelDifferences = new Set([
+  "Original capture pixels differ",
+  "Companion capture pixels differ",
+  "Pinned GIF capture pixels differ",
+]);
+
 export function componentCoverage(
   report,
   categories = reviewCategories(report.pairs, acceptedPairs(report)),
@@ -41,13 +47,12 @@ export function componentCoverage(
     const evidence =
       blank || unchecked
         ? undefined
-        : rows.find(
-            (pair) =>
-              categories[pair.key] !== "acceptance stale" &&
-              categories[pair.key] !== "attachment verification failed" &&
-              pair.blank === false &&
-              (pair.captureStatus ?? "captured") === "captured",
-          )?.key;
+        : rows.find((pair) => {
+            const category = categories[pair.key];
+            if (category === "acceptance stale" || category === "attachment verification failed") return false;
+            if ((pair.captureStatus ?? "captured") !== "captured") return false;
+            return !pair.reason || pixelDifferences.has(pair.reason) || category === "accepted by owner";
+          })?.key;
     const reason = evidence
       ? undefined
       : !keys.length

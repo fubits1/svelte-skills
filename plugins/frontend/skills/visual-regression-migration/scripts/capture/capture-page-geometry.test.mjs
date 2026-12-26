@@ -802,8 +802,27 @@
   test("scrollport expansion fits the textarea client box inside its two borders", () => {
     class Element {}
     const properties = new Map();
+    let styleAttribute = null;
     const textarea = Object.assign(new Element(), {
       localName: "textarea",
+      getAttribute: () => styleAttribute,
+      removeAttribute(name) {
+        assert.equal(name, "style");
+        styleAttribute = null;
+      },
+      scrollTop: 1,
+      scrollTo({ top }) {
+        this.scrollTop = top;
+      },
+      style: {
+        getPropertyValue: (key) => properties.get(key) ?? "",
+        getPropertyPriority: () => "",
+        setProperty(key, value) {
+          if (value) properties.set(key, value);
+          else properties.delete(key);
+          styleAttribute = Array.from(properties).join(";");
+        },
+      },
       scrollWidth: 607,
       clientWidth: 607,
       scrollHeight: 129,
@@ -826,12 +845,21 @@
           borderBottomWidth: "1px",
         }),
       },
-      __vrtRewrites: {
-        set: (element, name, value) => properties.set(name, value),
-      },
     };
+    textarea.ownerDocument = document;
+    runInNewContext("(" + installRewriteJournal + ")()", { document });
     runInNewContext("(" + expandDocument + ")(new Set())", { document });
     assert.equal(textarea.clientHeight, textarea.scrollHeight);
+    textarea.scrollTop = 0;
+    document.__vrtRewrites.restore();
+    assert.equal(textarea.scrollTop, 1);
+    assert.equal(styleAttribute, null);
+    assert.deepEqual(Array.from(document.__vrtRewrites.entries), []);
+    document.__vrtRewrites.set(textarea, "height", "100px");
+    textarea.style.setProperty("color", "red");
+    document.__vrtRewrites.restore();
+    assert.equal(properties.get("color"), "red");
+    assert.ok(styleAttribute);
   });
 
   function fixture(kind, blockedAt, compact) {
@@ -859,6 +887,10 @@
     let retainedHeight;
     class CSSNumericValue {}
     const panel = {
+      scrollTop: 0,
+      scrollTo({ top }) {
+        this.scrollTop = top;
+      },
       computedStyleMap: () => ({
         get: (property) =>
           property === "height" ? new CSSNumericValue() : "auto",
@@ -871,7 +903,7 @@
           retainedHeight === undefined ? "" : "important",
         setProperty(property, value) {
           assert.equal(property, "height");
-          retainedHeight = parseFloat(value);
+          retainedHeight = value ? parseFloat(value) : undefined;
         },
       },
     };
@@ -928,8 +960,16 @@
     const target = {
       boundingBox: () => geometry().region,
       innerText: () => "Content",
-      scrollIntoViewIfNeeded() {},
+      scrollIntoViewIfNeeded() {
+        panel.scrollTop = 320;
+      },
       evaluate(fn, region) {
+        if (fn.name === "rememberClipScroll") {
+          return runInNewContext("(" + fn + ")({ parentElement: panel })", {
+            ...layout,
+            panel,
+          });
+        }
         if (fn.name === "storyText") return "Content";
         if (region) return { left: 0, top: 0, width, height: region.height };
 
@@ -998,6 +1038,9 @@
         return handle;
       },
       evaluate(fn, arg) {
+        if (fn.name === "restoreNativeLayout") {
+          return runInNewContext("(" + fn + ")()", layout);
+        }
         if (fn.name === "expandDocument" && bodyClipped) {
           class Body {}
           const properties = new Map();
@@ -1098,6 +1141,7 @@
           const bodyWrap = compact?.body && viewport.height === 900;
           const stickyY = compact?.sticky ? 40 : 32;
           native.push({ height: viewport.height, scrollY, footerY });
+          if (!story && entry.clip) native.at(-1).panelTop = panel.scrollTop;
           const pixels = Buffer.alloc(width * viewport.height * 3);
           if (compact?.changingPaint && native.length < 3) pixels[0] = native.length;
 
@@ -1119,6 +1163,7 @@
             .toBuffer();
         }
         const { height } = options.clip;
+        if (!story && entry.clip) assert.equal(panel.scrollTop, 320);
         if (options.mask) maskOptions.push(options.mask);
         if (compact?.underlay && options.clip.width !== imageWidth) {
           const png = Buffer.alloc(24);
@@ -1180,6 +1225,34 @@
     };
   }
 
+  test("a delayed GET after the native screenshot refreshes both app images", async () => {
+    const layout = { feedback: true };
+    const side = fixture("route", undefined, layout);
+    let firstHash;
+    await side.capture(() => {
+      if (side.native.length) {
+        firstHash ??= side.evidence.viewportHash;
+        layout.sticky = true;
+      }
+
+      return layout.sticky ? 1 : 0;
+    });
+    const loaded = fixture("route", undefined, layout);
+    await loaded.capture();
+    assert.deepEqual(side.native.map(({ height }) => height), Array(6).fill(900));
+    assert.ok(firstHash);
+    assert.notEqual(side.evidence.viewportHash, firstHash);
+    assert.equal(side.evidence.viewportHash, loaded.evidence.viewportHash);
+    assert.deepEqual(side.shots.map(({ imageHeight }) => imageHeight), [907, 907]);
+  });
+
+  test("a native retry starts before scrolling the app clip into view", async () => {
+    const side = fixture("route", undefined, { ordinaryRoute: true, height: 300 });
+    side.entry.clip = "main";
+    await side.capture(() => Number(side.shots.length > 0));
+    assert.deepEqual(side.native.map(({ panelTop }) => panelTop), Array(6).fill(0));
+  });
+
   test("tall replay allows a resize-triggered request before checking final counts", async () => {
     const side = fixture("route", undefined, { ordinaryRoute: true });
     const resize = side.page.setViewportSize;
@@ -1202,6 +1275,7 @@
       return requests;
     });
     assert.ok(verified);
+    assert.deepEqual(side.native.map(({ height }) => height), Array(6).fill(900));
   });
 
   test("app scope evaluation sends cloneable clip and mask data to the page", async () => {

@@ -170,7 +170,7 @@ assert(
   "Expected version 1 and entries",
 );
 const settings = manifest.breakpoints ?? {};
-const queries = changedQueries(
+const queries = await changedQueries(
   process.env.VRT_BASE,
   process.env.VRT_PROJECT,
   JSON.parse(process.env.VRT_INPUTS),

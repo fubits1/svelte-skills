@@ -77,7 +77,7 @@ Or, in the child, drop the fallback when `undefined` is a valid value:
    Svelte component stack (e.g. `in <YourDecorator>.svelte`, `in DecoratorHandler.svelte`),
    even when the story also fails on a `play` assertion. The stack can show the throwing
    component as `in <unknown>`. The `❯` source frames below it name its file and line.
-2. Open the story via Playwright on the running Storybook (finding or starting it: `svelte-5:storybook`)
+2. Use `frontend:browser` to open the story on the running Storybook (finding or starting it: `svelte-5:storybook`)
 3. Check the browser console for the Svelte error and its component stack
 4. If the story renders correctly in the Storybook UI but in the Vitest run the decorator's
    markup or context is missing, or the `defineMeta` component throws as if it had no props

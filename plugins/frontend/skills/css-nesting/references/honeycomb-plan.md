@@ -46,7 +46,7 @@ Nest `.hex-tile` and `.hex-label` inside `.hex-wrapper` (matching DOM hierarchy)
 ## Steps
 
 1. **Run the component's existing tests as a baseline.** Expect all pass.
-2. **Before measurement**: take pixel-perfect baselines on your dev server using `browser_evaluate` (getBoundingClientRect on `.honeycomb`, `.hex-wrapper`, `.hex-tile`).
+2. **Before measurement**: take pixel-perfect baselines on your dev server using the browser’s evaluation tool (getBoundingClientRect on `.honeycomb`, `.hex-wrapper`, `.hex-tile`).
 3. **Replace the entire `<style>` block** with the nested version (one edit, not incremental).
 4. **Run stylelint** on the component. Expect zero errors.
 5. **Re-run the tests** (same command). Expect all pass with 0 failures.

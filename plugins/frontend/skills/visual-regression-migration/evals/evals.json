@@ -1,0 +1,47 @@
+{
+  "skill_name": "visual-regression-migration",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "The before and after screenshots look identical. After saving, the candidate reload returns 403 but the original returns the updated record. Can I call this a pass?",
+      "expected_output": "Rejects a successful workflow verdict. Separates equal pixels from the failed state.",
+      "files": [],
+      "expectations": [
+        "Rejects a successful workflow verdict",
+        "Separates equal pixels from the failed state"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Most pairs in our pilot differ. The panel height changes during mount and the list fetch starts after debounce. Should I launch the full suite? Give the next checks.",
+      "expected_output": "Stops expansion and inspects pilot evidence. Checks motion and late responses before capture. Repeats a same-build control.",
+      "files": [],
+      "expectations": [
+        "Stops expansion and inspects pilot evidence",
+        "Checks motion and late responses before capture",
+        "Repeats a same-build control"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "The main image matches. A scroll companion differs by one pixel. I need to review only pair inbox--desktop in Vitest without dropping the other tests. What do I do?",
+      "expected_output": "Keeps the companion difference visible. Uses an exact key JSON array and tag:review. Explains how to inspect the labeled comparison.",
+      "files": [],
+      "expectations": [
+        "Keeps the companion difference visible",
+        "Uses an exact key JSON array and tag:review",
+        "Explains how to inspect the labeled comparison"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "I have a static site and supplied screenshots from two builds. The project has no Svelte, Storybook or authentication. What is required for a one-off comparison?",
+      "expected_output": "Reuses supplied files without runner setup. Checks state and dimensions before exact pixel comparison.",
+      "files": [],
+      "expectations": [
+        "Reuses supplied files without runner setup",
+        "Checks state and dimensions before exact pixel comparison"
+      ]
+    }
+  ]
+}

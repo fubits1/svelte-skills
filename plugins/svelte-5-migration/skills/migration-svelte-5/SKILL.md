@@ -23,7 +23,7 @@ Invoke these at the indicated points. This skill says WHEN; they say HOW.
 | `svelte-5:storybook` | When creating/updating stories | this marketplace |
 | `svelte-5:storybook-vitest` | When writing play functions | this marketplace |
 | `svelte-5:testing-svelte` | When writing vitest browser tests | this marketplace |
-| `frontend:playwright` | Before AND after migration (baselines + verification) | this marketplace |
+| `frontend:browser` | Before AND after migration (baselines + verification) | this marketplace |
 | `frontend:pixel-perfect` | For any CSS/layout changes during migration | this marketplace |
 | `frontend:validate-file` | After EVERY file edit | this marketplace |
 | `frontend:migration` | Framework-agnostic phases this skill builds on | this marketplace |
@@ -37,8 +37,8 @@ Nothing gets edited until baselines are recorded.
 1. **Lint baseline**: run the project's lint/typecheck on all
    files in scope. Record exact error counts per tool. This is
    the number to beat, not increase.
-2. **Playwright visual baseline**: navigate to every affected
-   route, take BEFORE screenshots. Use `browser_evaluate` to
+2. **Browser visual baseline**: navigate to every affected
+   route and take BEFORE screenshots. Use the selected browser’s evaluation tool to
    measure key element positions/sizes per `frontend:pixel-perfect`.
 3. **Console error baseline**: check browser console after
    navigation AND after key interactions (clicks, selects,
@@ -274,7 +274,7 @@ verify behavior:
 4. Play functions MUST interact (click, type, select) AND assert
    specific values, not just "something rendered"
 5. Lint the story, run story tests, verify in Storybook browser
-   UI via Playwright, check console for errors
+   UI with `frontend:browser`, check console for errors
 
 ## Phase 7: Per-file checklist (after each migration)
 
@@ -290,8 +290,8 @@ Each step gates the next:
      props, DOM state). No MSW duplication.
    - **Vitest browser + live API**: if a running backend and
      auth flow exist, test against the real API.
-5. **Playwright AFTER screenshots**: navigate to affected routes,
-   measure with `browser_evaluate`, compare against BEFORE
+5. **Browser AFTER screenshots**: navigate to affected routes,
+   repeat the measurements with the same browser and compare against BEFORE
    baselines from Phase 1. Use `frontend:pixel-perfect` diff tables.
 6. **Console error check**: after navigation AND after key
    interactions. Compare against baseline. New errors = regression.

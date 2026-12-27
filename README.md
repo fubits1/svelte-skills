@@ -27,7 +27,7 @@ For Svelte work, `frontend:code-style` also needs `svelte-5` (`svelte-5:code-sty
 
 | Plugin | Skills/Hooks | What it does |
 | --- | --- | --- |
-| [frontend](plugins/frontend/) | 13 skills | Validation, pixel-perfect, editing, comments, code style, testing, migration, JS/CSS config |
+| [frontend](plugins/frontend/) | 15 skills | Validation, pixel-perfect, editing, comments, code style, testing, migration, visual regression proof, JS/CSS config |
 | [svelte-5](plugins/svelte-5/) | 8 skills | Svelte code style, component docs, composition patterns, Storybook, Vitest config, Svelte testing, `msw` API mocking |
 | [svelte-5-migration](plugins/svelte-5-migration/) | 1 skill | Svelte 3/4 to 5 migration workflow |
 
@@ -61,7 +61,7 @@ As of Claude Code v2.1.275, `/plugin install <name> --marketplace <source>` adds
 git clone https://github.com/stephenturner/skill-deslop.git ~/.claude/skills/deslop
 ```
 
-**Playwright MCP** (required by `frontend`). It provides browser screenshots, navigation, and `browser_evaluate` for measurements. Add it from your shell:
+**Browser access** depends on the [visual check](plugins/frontend/skills/browser/references/browser.md). Playwright MCP is optional. To add it for navigation, screenshots and `browser_evaluate` measurements, run
 
 ```bash
 claude mcp add playwright -- npx @playwright/mcp@latest
@@ -152,18 +152,12 @@ Replace `frontend:vitest` with `svelte-5:vitest` in your own CLAUDE.md files, sk
 
 ## Migration from 0.3.x
 
-Version 0.4.0 moved the `agent` plugin to [fubits1/ronin-skills](https://github.com/fubits1/ronin-skills). The hooks from `bonus` now live in the optional `hooks` plugin there. If you installed `agent` or `bonus` from this marketplace, uninstall them and install `agent` from ronin-skills:
+Version 0.4.0 moved the `agent` plugin to [fubits1/ronin-skills](https://github.com/fubits1/ronin-skills). If you installed `agent` or `bonus` from this marketplace, uninstall them and install `agent` from ronin-skills:
 
 ```
 /plugin uninstall agent@svelte-skills
 /plugin uninstall bonus@svelte-skills
 /plugin install agent --marketplace fubits1/ronin-skills
-```
-
-If you used the `bonus` hooks, also install `hooks`:
-
-```
-/plugin install hooks --marketplace fubits1/ronin-skills
 ```
 
 Then update `frontend`, `svelte-5`, and `svelte-5-migration` as described in [Updating](#updating) above.

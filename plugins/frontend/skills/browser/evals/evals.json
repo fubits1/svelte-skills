@@ -1,0 +1,45 @@
+{
+  "skill_name": "browser",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Check header overlap on a phone, tablet and laptop. Polypane already has all three panes, and my IDE preview and Playwright can also open the page. How would you check this efficiently?",
+      "expected_output": "Chooses Polypane for simultaneous inspection. Uses one evaluation across panes and checks each width.",
+      "files": [],
+      "expectations": [
+        "Chooses Polypane for simultaneous inspection",
+        "Uses one evaluation across panes and checks each width"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "The checkout failed in my IDE preview. I need one screenshot of the current error. The preview can capture it. Submitting again could place an order.",
+      "expected_output": "Uses the active authorized preview once. Avoids navigation or resubmission.",
+      "files": [],
+      "expectations": [
+        "Uses the active authorized preview once",
+        "Avoids navigation or resubmission"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "This clipping only happens in Safari. We have Safari MCP and Playwright WebKit. Where would you reproduce it and what can the fallback establish?",
+      "expected_output": "Prioritizes native Safari. Limits the WebKit claim.",
+      "files": [],
+      "expectations": [
+        "Prioritizes native Safari",
+        "Limits the WebKit claim"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Chrome is busy. The same public page is available through CUAWright and Playwright. Polypane is unavailable. How will you inspect it?",
+      "expected_output": "Uses CUAWright first. Leaves running Chrome and its profile intact.",
+      "files": [],
+      "expectations": [
+        "Uses CUAWright first",
+        "Leaves running Chrome and its profile intact"
+      ]
+    }
+  ]
+}

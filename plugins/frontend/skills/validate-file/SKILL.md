@@ -64,11 +64,11 @@ Lint `*.e2e.ts` and `*.spec.ts` test files, and any test file outside the `TEST_
 - Both steps, when the file is outside the `include` of the tsconfig the step reads (e.g. a Playwright folder the `include` does not list): add that folder to that `include` list, keeping its other entries
 - Both steps, when the root tsconfig has `"files": []` and `references` (the create-vite Svelte template): set `TSCONFIG_PATH=./tsconfig.app.json` for svelte-check (how: `SETUP.md` §4), and check TypeScript files with `pnpm exec tsgo --noEmit -p tsconfig.app.json` (`vite.config.ts`: `-p tsconfig.node.json`, table row above)
 
-### CSS/layout changes: invoke `frontend:playwright` + `frontend:pixel-perfect`
+### CSS/layout changes: invoke `frontend:browser` + `frontend:pixel-perfect`
 
 Any edit that touches styles, `.css`, `.scss`, or `<style>` blocks
 in `.svelte` files, requires visual regression verification via
-the `frontend:playwright` and `frontend:pixel-perfect` skills. Lint alone cannot
+the `frontend:browser` and `frontend:pixel-perfect` skills. Lint alone cannot
 catch visual regressions. Measure BEFORE, apply change, measure
 AFTER, report a diff table with zero tolerance.
 
@@ -84,7 +84,7 @@ consumers), you MUST verify no regressions across ALL consumers:
 
 - `pnpm test:storybook`: all storybook tests
 - `pnpm test:unit`: all unit/browser tests
-- Playwright browser check on your dev server if the component is
+- Browser check with `frontend:browser` on your dev server if the component is
   used in the running app
 
 A change to a shared wrapper, type, or store can silently break

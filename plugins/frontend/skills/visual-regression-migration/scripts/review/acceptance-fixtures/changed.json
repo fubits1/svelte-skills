@@ -1,0 +1,15 @@
+{
+  "key": "sample",
+  "ok": true,
+  "phase": "final",
+  "treeHash": "test-tree",
+  "pngHash": "b5ca15b4712258c79a43afb4138ce99ea5c1ca79988e5597931924bb2007ca83",
+  "shotGeometry": {
+    "main": {
+      "unroundedDocumentOrigin": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  }
+}

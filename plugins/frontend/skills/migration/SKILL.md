@@ -48,7 +48,7 @@ pnpm install
 
 1. **Build output**: full log, page count
 2. **Sitemap**: copy XML files, extract every `<loc>` URL to flat list
-3. **Screenshot every route**: Playwright MCP, every sitemap URL, assert no console errors
+3. **Screenshot every route**: use `frontend:browser` for every sitemap URL, assert no console errors
 4. **Measure page sections**: per `frontend:pixel-perfect`: `getBoundingClientRect()` on every visible section, save as JSON
 5. **Run existing tests**: save output, record pass/fail counts
 
@@ -93,22 +93,22 @@ Not optional during migration:
 - `frontend:pixel-perfect`: Phase 3b and 6 measurements
 - `frontend:validate`: Phase 5 per-file validation
 - `agent:done`: Phase 6 completion checklist
-- `frontend:playwright`: all browser verification
+- `frontend:browser`: all browser verification
 
 ## Anti-Patterns
 
 These are real failures from an actual migration attempt:
 
-| Failure                                        | Why It's Wrong                                                        |
+| Failure | Why It's Wrong |
 | ---------------------------------------------- | --------------------------------------------------------------------- |
-| Taking "before" baselines after deps upgraded  | Baselines reflect post-upgrade state, comparison is meaningless      |
-| Assuming version numbers instead of asking     | User wanted Node 24, not 22. ASK.                                     |
-| "Run build and check browser" as verification  | Proves nothing about regressions without baselines to compare against |
-| Not using sitemap as route source of truth     | Guessing at routes misses pages                                       |
-| Not writing new tests before migration         | If existing tests don't cover all routes, regressions slip through    |
-| Batch-editing files without validating between | Impossible to tell which change broke what                            |
-| Skipping section measurements                  | Screenshots alone prove nothing per pixel-perfect                     |
-| Not checking `git status` first                | Led to worthless baselines                                            |
+| Taking "before" baselines after deps upgraded | Baselines reflect post-upgrade state, comparison is meaningless |
+| Assuming version numbers instead of asking | User wanted Node 24, not 22. ASK. |
+| "Run build and check browser" as verification | Proves nothing about regressions without baselines to compare against |
+| Not using sitemap as route source of truth | Guessing at routes misses pages |
+| Not writing new tests before migration | If existing tests don't cover all routes, regressions slip through |
+| Batch-editing files without validating between | Impossible to tell which change broke what |
+| Skipping section measurements | Screenshots alone prove nothing per pixel-perfect |
+| Not checking `git status` first | Led to worthless baselines |
 
 ## Reference: Example Plan (Astro 5 to 6)
 
@@ -134,7 +134,7 @@ These are real failures from an actual migration attempt:
 
 - [ ] Build: save full log, record exact page count
 - [ ] Sitemap: copy all XML files, extract every <loc> URL to flat list
-- [ ] Screenshots: every sitemap URL via Playwright, assert no console errors
+- [ ] Screenshots: every sitemap URL via `frontend:browser`, assert no console errors
 - [ ] Sections: measure every visible section via getBoundingClientRect(), save JSON
 - [ ] Tests: run existing tests, save output, record pass/fail counts
 

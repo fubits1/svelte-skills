@@ -1210,7 +1210,23 @@
     assert.ok(firstHash);
     assert.notEqual(side.evidence.viewportHash, firstHash);
     assert.equal(side.evidence.viewportHash, loaded.evidence.viewportHash);
+    assert.equal(loaded.evidence.viewportResizes.length, 1);
+    assert.deepEqual(side.evidence.viewportResizes, loaded.evidence.viewportResizes);
     assert.deepEqual(side.shots.map(({ imageHeight }) => imageHeight), [907, 907]);
+  });
+
+  test("a target text change without a request refreshes both app images", async () => {
+    const layout = { feedback: true };
+    const side = fixture("route", undefined, layout);
+    side.page.locator("main").innerText = () => {
+      layout.sticky = side.shots.length > 0;
+      return layout.sticky ? "Loaded" : "Loading";
+    };
+    const result = await side.capture();
+    assert.equal(result.state, "Loaded");
+    const loaded = fixture("route", undefined, layout);
+    await loaded.capture();
+    assert.equal(side.evidence.viewportHash, loaded.evidence.viewportHash);
   });
 
   test("a native retry starts before scrolling the app clip into view", async () => {

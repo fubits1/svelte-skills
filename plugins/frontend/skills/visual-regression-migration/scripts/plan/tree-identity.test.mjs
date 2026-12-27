@@ -229,21 +229,10 @@ import { gitTestEnv, initRepository } from "../shared/isolate-git.mjs";
     assert.equal(process.env.GIT_INDEX_FILE, callerIndex);
   });
 
-  test("a selected gitlink invalidates the tree even when Git reports no changes", (t) => {
+  function prepareSelectedInput(t) {
     const tree = probeDirectory(t);
     const git = initRepository(tree);
     const revision = git("hash-object", ".git/config").toString().trim();
-    fs.writeFileSync(
-      path.join(tree, ".gitmodules"),
-      '[submodule "theme"]\n\tpath = src/theme\n',
-    );
-    git("config", "submodule.theme.ignore", "all");
-    git("update-index", "--add", "--cacheinfo", "160000", revision, "src/theme");
-    assert.equal(git("diff", "--cached", "--name-only", "--", "src").length, 0);
-    assert.equal(
-      git("diff", "--cached", "--ignore-submodules=none", "--name-only", "--", "src").toString(),
-      "src/theme\n",
-    );
     t.mock.property(process, "env", {
       ...gitTestEnv(),
       VRT_PROJECT: tree,
@@ -255,10 +244,42 @@ import { gitTestEnv, initRepository } from "../shared/isolate-git.mjs";
         : execFileSync(command, args, options),
     );
     syncMocks(t);
+    return { tree, git, revision };
+  }
+
+  test("a selected gitlink invalidates the tree even when Git reports no changes", (t) => {
+    const { tree, git, revision } = prepareSelectedInput(t);
+    fs.writeFileSync(
+      path.join(tree, ".gitmodules"),
+      '[submodule "theme"]\n\tpath = src/theme\n',
+    );
+    git("config", "submodule.theme.ignore", "all");
+    git("update-index", "--add", "--cacheinfo", "160000", revision, "src/theme");
+    assert.equal(git("diff", "--cached", "--name-only", "--", "src").length, 0);
+    assert.equal(
+      git("diff", "--cached", "--ignore-submodules=none", "--name-only", "--", "src").toString(),
+      "src/theme\n",
+    );
     assert.throws(
       () => identifyTree(tree, revision),
       /Unsupported gitlink.*src\/theme/,
     );
+  });
+
+  test("a tracked stylesheet symlink hides changes from both trees", (t) => {
+    const { tree, git, revision } = prepareSelectedInput(t);
+    const project = probeDirectory(t);
+    const stylesheet = path.join(project, "theme.css");
+    fs.writeFileSync(stylesheet, "p{color:red}");
+    fs.mkdirSync(path.join(tree, "src"));
+    fs.symlinkSync(stylesheet, path.join(tree, "src/theme.css"));
+    git("add", "src/theme.css");
+    fs.writeFileSync(stylesheet, "p{color:blue}");
+    assert.equal(git("diff", "--", "src").length, 0);
+    for (const checkout of [tree, project]) {
+      process.env.VRT_PROJECT = checkout;
+      assert.throws(() => identifyTree(tree, revision), /Unsupported symlink.*src\/theme\.css/);
+    }
   });
 
   test("base worktree ruling pins served bytes and preserves commit provenance", (t) => {

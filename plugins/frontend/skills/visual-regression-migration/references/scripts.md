@@ -147,7 +147,7 @@ A key accepts any count from its unflagged answer count through its total, so al
 Count-aware replay waits only for unflagged answers.
 Wherever you report the pair, state the real request difference the optional seed hides.
 
-Capture both same-tree control inputs at the same origin (the same port). Run `node scripts/controls.mjs PLAN TARGETS NOISE_A NOISE_B NEW_OUT KEY` with the first capture as `NOISE_A`. On an origin mismatch, recapture at the reported origin. Verify that the repeat passes and a deliberately changed control fails. Confirm that a blank pair appears under Fail and supplies no coverage before scaling.
+Capture both controls from `$BASE` at the same origin and port. Run `node scripts/controls.mjs PLAN TARGETS NOISE_A NOISE_B NEW_OUT KEY` with the first capture as `NOISE_A`. On an origin mismatch, recapture at the reported origin. Verify that the repeat passes and a deliberately changed control fails. Confirm that a blank pair appears under Fail and supplies no coverage before scaling.
 
 ## Diagnose candidate reloads
 

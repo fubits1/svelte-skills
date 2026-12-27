@@ -2627,9 +2627,10 @@ async function capturePageWithinDeadline(
     entry.kind === "story" ? url.searchParams.get("id") : undefined;
   if (storyId && entry.waitForLoading) await waitForAppLoading(page, evidence);
 
-  return retryCapture(
-    () =>
-      capturePair({
+  const retryable = /(?:API activity|Content geometry|Target state) changed during screenshot/;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await capturePair({
         page,
         entry,
         storyId,
@@ -2640,31 +2641,21 @@ async function capturePageWithinDeadline(
         evidence,
         records,
         saveMapPaintFrame,
-      }),
-    /API activity changed during screenshot/,
-    async () => {
+      });
+    } catch (error) {
+      if (attempt >= 3 || !retryable.test(error.message)) throw error;
+
       for (const frame of page.frames()) {
         await frame.evaluate(() => document.__vrtRemoveMapExclusion?.());
       }
       if (!isDeepStrictEqual(page.viewportSize(), initialViewport)) {
-        await resizeCaptureViewport(page, initialViewport, evidence);
+        await page.setViewportSize(initialViewport);
       }
       await page.evaluate(restoreNativeLayout);
       await page.evaluate(({ scrollX, scrollY }) => {
         window.scrollTo({ left: scrollX, top: scrollY, behavior: "instant" });
       }, records.viewport.window);
-    },
-  );
-}
-
-async function retryCapture(capture, retryable, reset) {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await capture();
-    } catch (error) {
-      if (attempt >= 3 || !retryable.test(error.message)) throw error;
-
-      await reset();
+      delete evidence.viewportResizes;
       await delay(100 * 2 ** attempt);
     }
   }
@@ -2902,7 +2893,7 @@ async function capturePair({
     }
     return result;
   }
-  const captureApp = async () => {
+  try {
     await waitForIdle?.();
     const selector = entry.content ?? entry.terminal ?? entry.clip;
     assert(selector, "Missing selector for the intended visible content");
@@ -3050,15 +3041,9 @@ async function capturePair({
       state,
       notes,
     };
-  };
-  const priorNotes = notes.length;
-  return retryCapture(
-    captureApp,
-    /Content geometry changed during screenshot|Target state changed during screenshot/,
-    () => {
-      notes.length = priorNotes;
-    },
-  ).finally(() => nativeSticky?.dispose());
+  } finally {
+    await nativeSticky?.dispose();
+  }
 }
 
 // Evaluated in the page. Only the harness calls these writers.

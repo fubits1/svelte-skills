@@ -154,11 +154,13 @@ export function identifyTree(tree, expectedCommit, workspace) {
   const names = (flags) => git(flags).toString().split("\0").filter(Boolean);
   function selectedIndex() {
     const staged = git(["ls-files", "--stage", "-z", ...paths]);
-    const gitlink = staged.toString().split("\0").find((entry) => entry.startsWith("160000 "));
-    if (gitlink) {
-      assert.fail(
-        "Unsupported gitlink in render inputs: " + gitlink.slice(gitlink.indexOf("\t") + 1),
-      );
+    for (const entry of staged.toString().split("\0")) {
+      const mode = entry.slice(0, 6);
+      if (mode !== "160000" && mode !== "120000") continue;
+
+      const kind = mode === "160000" ? "gitlink" : "symlink";
+      const file = entry.slice(entry.indexOf("\t") + 1);
+      assert.fail("Unsupported " + kind + " in render inputs: " + file);
     }
     return digest(staged);
   }

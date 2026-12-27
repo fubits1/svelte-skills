@@ -2,7 +2,15 @@
 
 The whole marketplace ships as **one version**. All plugins bump together. One tag per release. One GitHub Release per release.
 
-## Quick start
+## From github.com
+
+1. Open [Actions → release](https://github.com/fubits1/svelte-skills/actions/workflows/release.yml).
+2. Click **Run workflow** and keep the branch on `main`.
+3. Pick `patch`, `minor` or `major` (see [Versioning](#versioning)) and confirm.
+
+The workflow computes the next version from `marketplace.json`, runs `scripts/release.sh` and publishes the GitHub Release. The release commit is authored by `github-actions[bot]`.
+
+## From the shell
 
 From a clean `main` that's up to date with `origin`:
 

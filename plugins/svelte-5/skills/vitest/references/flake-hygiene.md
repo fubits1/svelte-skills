@@ -112,6 +112,6 @@ If a test fails only with late answers, check whether a user on a slow connectio
 Prove each fix:
 
 1. The unchanged test fails under the condition with the message from CI
-2. The changed test passes under the same condition
+2. Run the changed test, then the full browser suite, with the same slowdown that reproduced the failure. For example, keep the same delay between keystrokes in both runs. Both must pass
 3. Break the behavior in the component on purpose: the changed test fails. Restore the component
 4. Check that the run counted tests; `0 passed, 0 failed` proves nothing

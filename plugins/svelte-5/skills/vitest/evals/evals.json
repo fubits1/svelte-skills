@@ -39,6 +39,19 @@
         "Restores the original function even on failure.",
         "Runs test:file with tests/node/title.test.ts and leaves browser config alone."
       ]
+    },
+    {
+      "id": 4,
+      "name": "slow-runner",
+      "kind": "forward",
+      "prompt": "A Vitest browser test types cement into a search field and expects exactly one request. It passes on my Mac every time and fails in about one of three CI runs since CI runs two browser files at once on 2 cores. How do I find the cause, fix it and prove the fix?",
+      "expected_output": "Reproduce with typing slower than the debounce, fix the assertion or the component, prove the fix with a deliberate break and check the rest of the suite.",
+      "files": [],
+      "assertions": [
+        "Reproduces the CI message locally with a pause between keys longer than the debounce before changing anything.",
+        "Expects the full text among the requests and proves the debounce with fake timers, instead of raising a timeout or adding a retry.",
+        "Breaks the behavior on purpose to show that the changed test still fails, and runs the whole suite under the same condition."
+      ]
     }
   ]
 }

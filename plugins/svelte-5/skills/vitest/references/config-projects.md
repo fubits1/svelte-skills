@@ -68,3 +68,5 @@ coverage: {
   thresholds: { statements: 55, branches: 42, functions: 50, lines: 55 },
 }
 ```
+
+The numbers of `.svelte` files count compiled code, including branches the compiler adds. Use them to compare two runs, not to find a source line. Node tests load the server build of a component and browser tests the client build, so merging both counts the component twice.

@@ -196,7 +196,7 @@ await expect.element(banner).toMatchTextContent(/error/i);
 - Always `await expect.element()` for locator assertions
 - Use `.first()`, `.nth()`, `.last()` for multiple elements
 - Read `$derived` values directly
-- Click animated elements with a plain `click()`, which waits until they are actionable; never `force: true` (see critical-patterns)
+- Click animated elements with a plain `click()`, which waits until they are actionable; never `force: true` (see critical-patterns). The check can pass before a panel starts to open: wait for its end state first (`svelte-5:vitest` flake-hygiene reference)
 - Test the form validation lifecycle: valid at first, invalid after
   validating empty fields, valid again once fixed
 - Use real `FormData`/`Request` objects in server tests

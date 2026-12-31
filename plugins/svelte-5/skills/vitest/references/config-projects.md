@@ -68,3 +68,5 @@ coverage: {
   thresholds: { statements: 55, branches: 42, functions: 50, lines: 55 },
 }
 ```
+
+The numbers of `.svelte` files count compiled code, including branches the compiler adds. Use them to compare two runs, not to find a source line. Vitest keeps one entry per source file and combines hits at matching locations. Merging the server build can add branches that exist only on the server. For client-side `.svelte` coverage, include only tests that run the client build, such as browser and Storybook tests.

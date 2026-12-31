@@ -28,7 +28,7 @@ compatibility: Written for Vitest 5 (Node 22.12+, 24 or 26+; Vite ^6.4.0 || ^7.0
 - **`vitest-browser-svelte` v3:** `render` is async-only (`await render(...)`); usage in `svelte-5:testing-svelte`. The main entry cleans up in `beforeEach`; `/pure` never cleans up. Don't use `it.concurrent` for browser component tests: `expect.element` breaks there: [references/browser-mode.md](references/browser-mode.md)
 - **Viewport:** the default is 414x896; call `page.viewport(width, height)` from `vitest/browser` for desktop layouts
 - **Mocking:** `vi.mock` / `vi.hoisted` at the top level only; reference module-level fakes in a factory via `vi.hoisted` or a top-level `await import()`; mock SvelteKit's `$app/*` in browser tests; import-map mocking errors and fake timers: [references/mocking.md](references/mocking.md)
-- **Waiting:** `await expect.element(locator)` for locators, `expect.poll(() => value)` or `vi.waitFor` for spies and other state ([references/browser-mode.md](references/browser-mode.md)). Negative assertions need a positive precondition and a settle window ([references/flake-hygiene.md](references/flake-hygiene.md))
+- **Waiting:** `await expect.element(locator)` for locators, `expect.poll(() => value)` or `vi.waitFor` for spies and other state ([references/browser-mode.md](references/browser-mode.md)). Negative assertions need a positive precondition and a settle window ([references/flake-hygiene.md](references/flake-hygiene.md)). For tests that pass locally and fail in CI, see its slow-runner section
 - **Visual regression:** `toMatchScreenshot()`; baselines are platform-specific, so decide where they are generated before committing any: [references/visual-regression.md](references/visual-regression.md)
 
 ## Before any green claim

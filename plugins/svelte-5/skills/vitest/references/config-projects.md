@@ -69,4 +69,4 @@ coverage: {
 }
 ```
 
-The numbers of `.svelte` files count compiled code, including branches the compiler adds. Use them to compare two runs, not to find a source line. Node tests load the server build of a component and browser tests the client build, so merging both counts the component twice.
+The numbers of `.svelte` files count compiled code, including branches the compiler adds. Use them to compare two runs, not to find a source line. Vitest keeps one entry per source file and combines hits at matching locations. Merging the server build can add branches that exist only on the server. For client-side `.svelte` coverage, include only tests that run the client build, such as browser and Storybook tests.
